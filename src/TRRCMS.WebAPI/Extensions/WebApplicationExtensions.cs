@@ -29,37 +29,23 @@ public static class WebApplicationExtensions
             await context.Database.MigrateAsync();
             logger.LogInformation("Database migrations applied successfully");
 
-            // Step 0: Ensure the AuditLogs sequence exists.
+            // Step 0: Align the audit number sequence with the numbers already used.
             //
-            // Audit entries previously got their AuditLogNumber via `MAX(AuditLogNumber) + 1`,
-            // which races under concurrent writes — two concurrent commits could read the
-            // same MAX and one would fail the unique index. Failures were swallowed by
-            // AuditService's catch block, but the lock contention on the unique index could
-            // still stall a SaveChanges and cause the symptom-stack of 503s frontend reported.
-            //
-            // The sequence is created idempotently (CREATE SEQUENCE IF NOT EXISTS) and aligned
-            // to the current MAX so it never collides with pre-existing rows.
+            // The migration creates the sequence and the column default; this covers databases
+            // restored from a backup that carries the rows but an older sequence position.
             try
             {
-                // setval is only invoked when there's at least one existing row, so an empty
-                // AuditLogs table doesn't waste the value 1 (CREATE SEQUENCE makes nextval() = 1).
-                // Wrapped in a DO block so the whole thing runs as a single statement.
+                // Only ever move forward: another instance may hold numbers it has not committed yet
+                // (a long import during a restart). Handing those out again would make saves fail.
                 await context.Database.ExecuteSqlRawAsync(@"
-                    CREATE SEQUENCE IF NOT EXISTS audit_log_number_seq AS bigint INCREMENT BY 1 MINVALUE 1 START WITH 1;
-                    DO $$
-                    DECLARE current_max bigint;
-                    BEGIN
-                        SELECT MAX(""AuditLogNumber"") INTO current_max FROM ""AuditLogs"";
-                        IF current_max IS NOT NULL AND current_max > 0 THEN
-                            PERFORM setval('audit_log_number_seq', current_max, true);
-                        END IF;
-                    END $$;");
-                logger.LogInformation("AuditLogs sequence ensured and aligned to existing MAX.");
+                    SELECT setval('audit_log_number_seq', MAX(""AuditLogNumber""), true) FROM ""AuditLogs""
+                    HAVING MAX(""AuditLogNumber"") > (SELECT last_value FROM audit_log_number_seq);");
+                logger.LogInformation("Audit number sequence is aligned with the existing audit entries.");
             }
             catch (Exception ex)
             {
                 logger.LogWarning(ex,
-                    "Could not ensure audit_log_number_seq — AuditService will fall back to MAX+1. Reason: {Message}",
+                    "Could not align audit_log_number_seq with the existing audit entries. Reason: {Message}",
                     ex.Message);
             }
 

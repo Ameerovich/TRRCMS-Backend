@@ -51,7 +51,9 @@ namespace TRRCMS.Infrastructure.Migrations
                         .HasComment("Additional contextual information as JSON");
 
                     b.Property<long>("AuditLogNumber")
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("bigint")
+                        .HasDefaultValueSql("nextval('audit_log_number_seq')")
                         .HasComment("Sequential audit log entry number");
 
                     b.Property<string>("ChangedFields")

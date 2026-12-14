@@ -3,6 +3,8 @@ using TRRCMS.Application.Common.Interfaces;
 using TRRCMS.Application.Conflicts.Dtos;
 using TRRCMS.Domain.Entities;
 using TRRCMS.Domain.Entities.Staging;
+using TRRCMS.Domain.Enums;
+using TRRCMS.Infrastructure.Auditing;
 
 namespace TRRCMS.Infrastructure.Services.Merge;
 
@@ -32,6 +34,7 @@ public class PropertyMergeService : IMergeService
     private readonly IEvidenceRelationRepository _evidenceRelationRepository;
     private readonly ICaseRepository _caseRepository;
     private readonly IStagingRepository<StagingPropertyUnit> _stagingPropertyUnitRepo;
+    private readonly AuditRequestContext _auditContext;
 
     public PropertyMergeService(
         IPropertyUnitRepository propertyUnitRepository,
@@ -41,7 +44,8 @@ public class PropertyMergeService : IMergeService
         IHouseholdRepository householdRepository,
         IEvidenceRelationRepository evidenceRelationRepository,
         ICaseRepository caseRepository,
-        IStagingRepository<StagingPropertyUnit> stagingPropertyUnitRepo)
+        IStagingRepository<StagingPropertyUnit> stagingPropertyUnitRepo,
+        AuditRequestContext auditContext)
     {
         _propertyUnitRepository = propertyUnitRepository
             ?? throw new ArgumentNullException(nameof(propertyUnitRepository));
@@ -59,6 +63,8 @@ public class PropertyMergeService : IMergeService
             ?? throw new ArgumentNullException(nameof(caseRepository));
         _stagingPropertyUnitRepo = stagingPropertyUnitRepo
             ?? throw new ArgumentNullException(nameof(stagingPropertyUnitRepo));
+        _auditContext = auditContext
+            ?? throw new ArgumentNullException(nameof(auditContext));
     }
 
     /// <inheritdoc />
@@ -76,6 +82,8 @@ public class PropertyMergeService : IMergeService
             MasterEntityId = masterEntityId,
             DiscardedEntityId = discardedEntityId
         };
+
+        _auditContext.SetCause(AuditCause.DuplicateMerge);
 
         try
         {

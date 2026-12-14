@@ -15,6 +15,7 @@ using TRRCMS.Application.Common.Services;
 using TRRCMS.Application.Import.Models;
 using TRRCMS.Domain.Enums;
 using TRRCMS.Application.Reporting.Common;
+using TRRCMS.Infrastructure.Auditing;
 using TRRCMS.Infrastructure.Authorization;
 using TRRCMS.Infrastructure.Persistence;
 using TRRCMS.Infrastructure.Persistence.Repositories;
@@ -41,8 +42,13 @@ public static class ServiceCollectionExtensions
         this IServiceCollection services, IConfiguration configuration)
     {
         // ── Database (PostgreSQL + PostGIS) ──────────────────────────
-        services.AddDbContext<ApplicationDbContext>(options =>
-            options.UseNpgsql(
+        // Every change to an audited record is recorded as part of the save that makes it.
+        services.AddScoped<AuditRequestContext>();
+        services.AddScoped<AuditCaptureInterceptor>();
+
+        services.AddDbContext<ApplicationDbContext>((provider, options) => options
+            .AddInterceptors(provider.GetRequiredService<AuditCaptureInterceptor>())
+            .UseNpgsql(
                 configuration.GetConnectionString("DefaultConnection"),
                 npgsqlOptions =>
                 {
@@ -98,6 +104,8 @@ public static class ServiceCollectionExtensions
         // ── File storage & audit ─────────────────────────────────────
         services.AddScoped<IFileStorageService, FileStorageService>();
         services.AddScoped<IAuditService, AuditService>();
+        services.AddScoped<IAuditValueDisplayService, AuditValueDisplayService>();
+        services.AddScoped<IRecordHistoryReader, RecordHistoryReader>();
         services.AddScoped<IPersonDesignationService, PersonDesignationService>();
         services.AddScoped<IClaimNumberGenerator, ClaimNumberGenerator>();
         services.AddScoped<ICaseNumberGenerator, CaseNumberGenerator>();
@@ -357,6 +365,11 @@ public static class ServiceCollectionExtensions
                 policy.Requirements.Add(new PermissionRequirement(Permission.Claims_Export)));
             options.AddPolicy("CanViewClaimHistory", policy =>
                 policy.Requirements.Add(new PermissionRequirement(Permission.Claims_ViewHistory)));
+
+            // Claims_ViewAssigned is limited by the handler to claims from the user's own surveys.
+            options.AddPolicy("CanViewClaimRecordHistory", policy =>
+                policy.Requirements.Add(PermissionRequirement.RequireAny(
+                    Permission.Claims_ViewAll, Permission.Claims_ViewAssigned)));
 
             // Evidence
             options.AddPolicy("CanViewEvidence", policy =>

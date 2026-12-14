@@ -7,48 +7,34 @@ namespace TRRCMS.Application.Audit;
 /// Parses an audit entry's <c>OldValues</c> / <c>NewValues</c> JSON snapshots into
 /// a structured <see cref="AuditChangeDto"/> list. Frontend consumes this instead
 /// of re-parsing the JSON strings client-side.
+///
+/// The stored <c>ChangedFields</c> text is deliberately not consulted: many entries hold a
+/// description there ("Property unit update") or list fields that were sent but not changed,
+/// so the snapshots are the only reliable source.
 /// </summary>
-internal static class AuditChangeBuilder
+public static class AuditChangeBuilder
 {
-    public static List<AuditChangeDto> Build(string? oldValuesJson, string? newValuesJson, string? changedFieldsHint)
+    public static List<AuditChangeDto> Build(string? oldValuesJson, string? newValuesJson)
     {
         var oldDoc = TryParse(oldValuesJson);
         var newDoc = TryParse(newValuesJson);
 
-        if (oldDoc is null && newDoc is null)
-            return new List<AuditChangeDto>();
-
         var oldMap = ToObjectMap(oldDoc);
         var newMap = ToObjectMap(newDoc);
-
-        // Field set: prefer explicit hint when present, else union of keys.
-        IEnumerable<string> fields;
-        var hint = (changedFieldsHint ?? string.Empty)
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        if (hint.Length > 0)
-        {
-            fields = hint;
-        }
-        else
-        {
-            var keys = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var k in oldMap.Keys) keys.Add(k);
-            foreach (var k in newMap.Keys) keys.Add(k);
-            fields = keys;
-        }
+        var isUpdate = oldDoc is not null && newDoc is not null;
 
         var result = new List<AuditChangeDto>();
-        foreach (var field in fields)
+        foreach (var field in oldMap.Keys.Union(newMap.Keys))
         {
             oldMap.TryGetValue(field, out var oldEl);
             newMap.TryGetValue(field, out var newEl);
 
-            // If both sides are absent (hint pointed to a missing field), skip.
-            if (oldEl.ValueKind == JsonValueKind.Undefined && newEl.ValueKind == JsonValueKind.Undefined)
+            if (JsonEquals(oldEl, newEl) || HasNoValue(oldEl) && HasNoValue(newEl))
                 continue;
 
-            // When no explicit hint was given, suppress unchanged fields.
-            if (hint.Length == 0 && JsonEquals(oldEl, newEl))
+            // On an update, a field recorded on one side only (a full "before" with a partial
+            // "after", or a summary count) is unknown, not changed. Never report it as cleared.
+            if (isUpdate && (IsMissing(oldEl) || IsMissing(newEl)))
                 continue;
 
             result.Add(new AuditChangeDto
@@ -56,12 +42,16 @@ internal static class AuditChangeBuilder
                 Field = field,
                 OldValue = ToValue(oldEl),
                 NewValue = ToValue(newEl),
-                Type = InferType(newEl.ValueKind != JsonValueKind.Undefined ? newEl : oldEl)
+                Type = InferType(IsMissing(newEl) || newEl.ValueKind == JsonValueKind.Null ? oldEl : newEl)
             });
         }
 
         return result;
     }
+
+    private static bool IsMissing(JsonElement el) => el.ValueKind == JsonValueKind.Undefined;
+
+    private static bool HasNoValue(JsonElement el) => IsMissing(el) || el.ValueKind == JsonValueKind.Null;
 
     private static JsonDocument? TryParse(string? json)
     {
@@ -87,7 +77,7 @@ internal static class AuditChangeBuilder
             JsonValueKind.Undefined => null,
             JsonValueKind.Null => null,
             JsonValueKind.String => el.GetString(),
-            JsonValueKind.Number => el.TryGetInt64(out var l) ? l : el.GetDouble(),
+            JsonValueKind.Number => el.TryGetInt64(out var l) ? (object)l : el.GetDecimal(),
             JsonValueKind.True => true,
             JsonValueKind.False => false,
             JsonValueKind.Object => el.GetRawText(),

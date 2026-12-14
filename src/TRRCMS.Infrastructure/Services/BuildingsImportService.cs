@@ -1,4 +1,6 @@
 using TRRCMS.Application.Common.Interfaces;
+using TRRCMS.Domain.Enums;
+using TRRCMS.Infrastructure.Auditing;
 using TRRCMS.Infrastructure.Persistence;
 using TRRCMS.Infrastructure.Persistence.SeedData;
 
@@ -12,10 +14,12 @@ namespace TRRCMS.Infrastructure.Services;
 public class BuildingsImportService : IBuildingsImportService
 {
     private readonly ApplicationDbContext _context;
+    private readonly AuditRequestContext _auditContext;
 
-    public BuildingsImportService(ApplicationDbContext context)
+    public BuildingsImportService(ApplicationDbContext context, AuditRequestContext auditContext)
     {
         _context = context;
+        _auditContext = auditContext;
     }
 
     public async Task<BuildingsImportSummary> ApplyFromJsonAsync(
@@ -23,6 +27,8 @@ public class BuildingsImportService : IBuildingsImportService
         Guid userId,
         CancellationToken cancellationToken = default)
     {
+        _auditContext.SetCause(AuditCause.BulkImport);
+
         var dataset = BuildingsImporter.LoadFromJson(json);
         var summary = await BuildingsImporter.ApplyAsync(_context, dataset, userId, cancellationToken);
         await _context.SaveChangesAsync(cancellationToken);
