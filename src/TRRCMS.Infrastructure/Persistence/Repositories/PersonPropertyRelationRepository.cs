@@ -82,6 +82,17 @@ public class PersonPropertyRelationRepository : IPersonPropertyRelationRepositor
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<List<PersonPropertyRelation>> GetForSurveyAsync(Guid surveyId, Guid propertyUnitId, CancellationToken cancellationToken = default)
+    {
+        var relations = await _context.RelationsOfSurveyAsync(surveyId, propertyUnitId, cancellationToken);
+        return await relations
+            .Include(r => r.Person)
+            .Include(r => r.PropertyUnit)
+            .Include(r => r.EvidenceRelations.Where(er => !er.IsDeleted && er.IsActive))
+                .ThenInclude(er => er.Evidence)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<HashSet<Guid>> GetPersonIdsWithActiveRelationsAsync(
         IEnumerable<Guid> personIds, Guid? propertyUnitId = null, CancellationToken cancellationToken = default)
     {
@@ -114,14 +125,6 @@ public class PersonPropertyRelationRepository : IPersonPropertyRelationRepositor
             .Include(r => r.PropertyUnit)
             .Where(r => r.PersonId == personId && r.PropertyUnitId == propertyUnitId && !r.IsDeleted)
             .ToListAsync(cancellationToken);
-    }
-
-    public async Task<PersonPropertyRelation?> GetByPersonAndPropertyUnitAsync(Guid personId, Guid propertyUnitId, CancellationToken cancellationToken = default)
-    {
-        return await _context.Set<PersonPropertyRelation>()
-            .Include(r => r.Person)
-            .Include(r => r.PropertyUnit)
-            .FirstOrDefaultAsync(r => r.PersonId == personId && r.PropertyUnitId == propertyUnitId && !r.IsDeleted, cancellationToken);
     }
 
     public async Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default)

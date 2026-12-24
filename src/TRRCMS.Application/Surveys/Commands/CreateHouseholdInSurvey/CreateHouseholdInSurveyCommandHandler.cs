@@ -104,7 +104,8 @@ public class CreateHouseholdInSurveyCommandHandler : IRequestHandler<CreateHouse
             notes: request.Notes,
             createdByUserId: currentUserId,
             isEmptyProperty: request.IsEmptyProperty,
-            emptyPropertyJustification: request.EmptyPropertyJustification
+            emptyPropertyJustification: request.EmptyPropertyJustification,
+            surveyId: survey.Id
         );
 
         // Save household

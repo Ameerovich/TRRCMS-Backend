@@ -19,6 +19,10 @@ public class HouseholdConfiguration : IEntityTypeConfiguration<Household>
             .IsRequired()
             .HasComment("Foreign key to PropertyUnit");
 
+        builder.Property(h => h.SurveyId)
+            .IsRequired(false)
+            .HasComment("Survey that recorded this household");
+
         builder.Property(h => h.HouseholdSize)
             .IsRequired()
             .HasComment("عدد الأفراد - Total household size");
@@ -106,12 +110,21 @@ public class HouseholdConfiguration : IEntityTypeConfiguration<Household>
         builder.HasIndex(h => h.PropertyUnitId)
             .HasDatabaseName("IX_Household_PropertyUnitId");
 
+        builder.HasIndex(h => h.SurveyId)
+            .HasDatabaseName("IX_Household_SurveyId");
+
         builder.HasIndex(h => h.IsDeleted)
             .HasDatabaseName("IX_Household_IsDeleted");
 
         builder.HasOne(h => h.PropertyUnit)
             .WithMany()
             .HasForeignKey(h => h.PropertyUnitId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne<Survey>()
+            .WithMany()
+            .HasForeignKey(h => h.SurveyId)
+            .IsRequired(false)
             .OnDelete(DeleteBehavior.Restrict);
 
         builder.HasMany(h => h.Members)

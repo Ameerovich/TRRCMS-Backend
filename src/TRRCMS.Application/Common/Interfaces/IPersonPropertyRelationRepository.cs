@@ -14,6 +14,13 @@ public interface IPersonPropertyRelationRepository
     Task<IEnumerable<PersonPropertyRelation>> GetByPropertyUnitIdAsync(Guid propertyUnitId, CancellationToken cancellationToken = default);
     Task<IEnumerable<PersonPropertyRelation>> GetByPropertyUnitIdWithEvidencesAsync(Guid propertyUnitId, CancellationToken cancellationToken = default);
     Task<IEnumerable<PersonPropertyRelation>> GetBySurveyIdWithEvidencesAsync(Guid surveyId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Relations recorded by a survey on a unit, with their evidence. Leaves out those of other
+    /// surveys on the same unit.
+    /// </summary>
+    Task<List<PersonPropertyRelation>> GetForSurveyAsync(Guid surveyId, Guid propertyUnitId, CancellationToken cancellationToken = default);
+
     Task<IEnumerable<PersonPropertyRelation>> GetActiveRelationsByPersonIdAsync(Guid personId, CancellationToken cancellationToken = default);
     /// <summary>
     /// Of the given persons, those with at least one active relation (i.e. rights claimants),
@@ -26,7 +33,6 @@ public interface IPersonPropertyRelationRepository
     /// </summary>
     Task<List<PersonPropertyRelation>> GetAllByPersonAndPropertyUnitAsync(
         Guid personId, Guid propertyUnitId, CancellationToken cancellationToken = default);
-    Task<PersonPropertyRelation?> GetByPersonAndPropertyUnitAsync(Guid personId, Guid propertyUnitId, CancellationToken cancellationToken = default);
     Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default);
     Task<PersonPropertyRelation> AddAsync(PersonPropertyRelation relation, CancellationToken cancellationToken = default);
     Task UpdateAsync(PersonPropertyRelation relation, CancellationToken cancellationToken = default);

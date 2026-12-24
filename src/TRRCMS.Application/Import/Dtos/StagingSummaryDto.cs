@@ -44,6 +44,14 @@ public class StagingSummaryDto
     /// <summary>Per-level validator results (8 levels).</summary>
     public List<ValidationLevelResultDto> LevelResults { get; set; } = new();
 
+    // ==================== BUILDINGS CHANGED IN THE SYSTEM ====================
+
+    /// <summary>
+    /// Buildings of the package that were edited in the system after the tablet downloaded them.
+    /// Show these to the reviewer before the commit. Empty once the package is committed.
+    /// </summary>
+    public List<BuildingUpdateNoticeDto> BuildingUpdates { get; set; } = new();
+
     // ==================== ATTACHMENT SUMMARY ====================
 
     public int AttachmentFilesExtracted { get; set; }

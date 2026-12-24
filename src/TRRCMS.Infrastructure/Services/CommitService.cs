@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using Npgsql;
 using TRRCMS.Application.Common.Exceptions;
 using TRRCMS.Application.Common.Interfaces;
+using TRRCMS.Application.Import;
 using TRRCMS.Application.Import.Dtos;
 using TRRCMS.Application.Import.Models;
 using TRRCMS.Domain.Entities;
@@ -21,9 +22,9 @@ namespace TRRCMS.Infrastructure.Services;
 ///   2. Buildings       (optional FK → BuildingDocuments)
 ///   3. PropertyUnits   (FK → Buildings)
 ///   4. Persons         (no FK dependencies)
-///   5. Households      (FK → PropertyUnits, optional FK → Persons)
-///   6. PersonPropertyRelations (FK → Persons, FK → PropertyUnits)
-///   7. Surveys         (FK → Buildings, FK → PropertyUnits)
+///   5. Surveys         (FK → Buildings, FK → PropertyUnits, optional FK → Persons)
+///   6. Households      (FK → PropertyUnits, optional FK → Surveys)
+///   7. PersonPropertyRelations (FK → Persons, FK → PropertyUnits, optional FK → Surveys)
 ///   8. Claims          (FK → PropertyUnits, optional FK → Persons)
 ///   9. Evidence        (FK → Persons, FK → PersonPropertyRelations, FK → Claims)
 ///
@@ -57,6 +58,7 @@ public class CommitService : ICommitService
     private readonly IImportService _importService;
     private readonly IFileStorageService _fileStorageService;
     private readonly IGeometryConverter _geometryConverter;
+    private readonly IPackageBuildingResolver _buildingResolver;
     private readonly AuditRequestContext _auditContext;
     private readonly ImportPipelineSettings _settings;
     private readonly ILogger<CommitService> _logger;
@@ -78,6 +80,9 @@ public class CommitService : ICommitService
     // avoids handing the same identifier to two units in one package (e.g. within-batch KeepSeparate
     // of two units sharing a building + identifier). Keyed "{buildingId}|{identifier}".
     private readonly HashSet<string> _assignedUnitIdentifiers = new();
+
+    // Tells which survey of the package each household, relation and claim belongs to
+    private PackageSurveyLinker _surveyLinker = null!;
 
     // Monotonic counter producing unique SAVEPOINT names within a single commit transaction.
     private int _savepointCounter;
@@ -102,6 +107,7 @@ public class CommitService : ICommitService
         IImportService importService,
         IFileStorageService fileStorageService,
         IGeometryConverter geometryConverter,
+        IPackageBuildingResolver buildingResolver,
         AuditRequestContext auditContext,
         IOptions<ImportPipelineSettings> settings,
         ILogger<CommitService> logger)
@@ -125,6 +131,7 @@ public class CommitService : ICommitService
         _importService = importService;
         _fileStorageService = fileStorageService;
         _geometryConverter = geometryConverter;
+        _buildingResolver = buildingResolver;
         _auditContext = auditContext;
         _settings = settings.Value;
         _logger = logger;
@@ -164,6 +171,10 @@ public class CommitService : ICommitService
         // Load KeepSeparate decisions so commit can honour them per entity type.
         await LoadKeepSeparateDecisionsAsync(importPackageId, cancellationToken);
 
+        _surveyLinker = new PackageSurveyLinker(
+            await _stagingSurveyRepo.GetByPackageIdAsync(importPackageId, cancellationToken),
+            await _stagingClaimRepo.GetByPackageIdAsync(importPackageId, cancellationToken));
+
         // Clear change tracker to ensure no stale dirty entities from prior operations
         _unitOfWork.DetachAllEntities();
 
@@ -182,9 +193,10 @@ public class CommitService : ICommitService
                 await PopulateMergeRedirectsAsync("PropertyUnit", importPackageId, cancellationToken);
                 await CommitPersonsAsync(importPackageId, committedByUserId, report, cancellationToken);
                 await PopulateMergeRedirectsAsync("Person", importPackageId, cancellationToken);
+                // Surveys first: households, relations and claims refer to them
+                await CommitSurveysAsync(importPackageId, committedByUserId, report, cancellationToken);
                 await CommitHouseholdsAsync(importPackageId, committedByUserId, report, cancellationToken);
                 await CommitPersonPropertyRelationsAsync(importPackageId, committedByUserId, report, cancellationToken);
-                await CommitSurveysAsync(importPackageId, committedByUserId, report, cancellationToken);
                 await CommitClaimsAsync(importPackageId, committedByUserId, report, cancellationToken);
                 await CommitEvidenceAsync(importPackageId, committedByUserId, report, cancellationToken);
                 await CommitIdentificationDocumentsAsync(importPackageId, committedByUserId, report, cancellationToken);
@@ -637,24 +649,23 @@ public class CommitService : ICommitService
             var staging = approved[i];
             try
             {
-                // Compose the 17-digit BuildingId from geographic codes
-                var buildingIdCode = $"{staging.GovernorateCode}{staging.DistrictCode}" +
-                    $"{staging.SubDistrictCode}{staging.CommunityCode}" +
-                    $"{staging.NeighborhoodCode}{staging.BuildingNumber}";
-
-                // Check if a building with this BuildingId already exists in production
-                // (e.g., from a previous package covering the same building)
-                var existingBuilding = await _unitOfWork.Buildings
-                    .GetByBuildingIdAsync(buildingIdCode, ct);
+                // The building may exist already (earlier package, or downloaded to the tablet),
+                // possibly under another code by now
+                var match = await _buildingResolver.ResolveAsync(staging, ct);
+                var existingBuilding = match?.Building;
 
                 if (existingBuilding != null)
                 {
-                    // Skip update if building is locked — still map the ID for dependent entities
-                    if (existingBuilding.IsLocked)
+                    if (PackageBuildingNotice.Create(staging, match!) is { } notice)
+                        report.BuildingUpdates.Add(notice);
+
+                    // Keep the system's data when it must not be overwritten — still map the ID for
+                    // dependent entities
+                    if (PackageBuildingNotice.KeepsSystemData(match!))
                     {
                         _logger.LogWarning(
-                            "Building {BuildingId} is locked — skipping field survey update. Staging {OriginalId} mapped to existing {ProductionId}.",
-                            buildingIdCode, staging.OriginalEntityId, existingBuilding.Id);
+                            "Building {BuildingId} keeps its data: locked, renumbered, or its code was reused (package code {PackageCode}) — skipping field survey update. Staging {OriginalId} mapped to existing {ProductionId}.",
+                            existingBuilding.BuildingId, staging.GetBuildingCode(), staging.OriginalEntityId, existingBuilding.Id);
 
                         _idMap[staging.OriginalEntityId] = existingBuilding.Id;
                         staging.SetCommittedEntityId(existingBuilding.Id);
@@ -695,7 +706,7 @@ public class CommitService : ICommitService
 
                     _logger.LogInformation(
                         "Building {OriginalId} updated existing production building {ProductionId} (BuildingId: {BuildingId})",
-                        staging.OriginalEntityId, existingBuilding.Id, buildingIdCode);
+                        staging.OriginalEntityId, existingBuilding.Id, existingBuilding.BuildingId);
                     continue;
                 }
 
@@ -996,6 +1007,15 @@ public class CommitService : ICommitService
         }
     }
 
+    /// <summary>
+    /// Production id of the survey a package record belongs to; null when the package has none for it.
+    /// </summary>
+    private Guid? FindCommittedSurvey(Guid? statedSurveyId, Guid originalUnitId, IReadOnlyCollection<Guid> originalPersonIds) =>
+        _surveyLinker.FindSurvey(statedSurveyId, originalUnitId, originalPersonIds) is { } original
+        && _idMap.TryGetValue(original, out var productionId)
+            ? productionId
+            : null;
+
     private async Task CommitHouseholdsAsync(
         Guid importPackageId, Guid userId, CommitReportDto report, CancellationToken ct)
     {
@@ -1021,32 +1041,7 @@ public class CommitService : ICommitService
                         $"Parent PropertyUnit {staging.OriginalPropertyUnitId} not found in ID map.");
                 }
 
-                var household = Household.Create(
-                    propertyUnitId: productionUnitId,
-                    householdSize: staging.HouseholdSize,
-                    maleCount: staging.MaleCount,
-                    femaleCount: staging.FemaleCount,
-                    adultCount: staging.AdultCount,
-                    childCount: staging.ChildCount,
-                    elderlyCount: staging.ElderlyCount,
-                    disabledCount: staging.DisabledCount,
-                    occupancyNature: staging.OccupancyNature.HasValue ? (OccupancyNature)staging.OccupancyNature.Value : null,
-                    occupancyStartDate: staging.OccupancyStartDate,
-                    notes: staging.Notes,
-                    createdByUserId: userId,
-                    isEmptyProperty: staging.IsEmptyProperty,
-                    emptyPropertyJustification: staging.EmptyPropertyJustification);
-
-                await _unitOfWork.Households.AddAsync(household, ct);
-
-                // Use TryAdd: the mobile app may reuse the PropertyUnit UUID as the Household UUID.
-                // If the key is already in _idMap (PropertyUnit mapping), preserve it — subsequent
-                // entities (Relations, Surveys, Claims) must resolve the PropertyUnit, not the Household.
-                _idMap.TryAdd(staging.OriginalEntityId, household.Id);
-                staging.SetCommittedEntityId(household.Id);
-                await _stagingHouseholdRepo.UpdateAsync(staging, ct);
-
-                // Assign committed persons to this household.
+                // Members of this household.
                 // Primary path: StagingPerson.OriginalHouseholdId (set when mobile populates persons.household_id).
                 // Fallback: infer members from PersonPropertyRelations pointing to the same property unit,
                 // but only when there is exactly one household per unit (no ambiguity across multiple families).
@@ -1070,6 +1065,33 @@ public class CommitService : ICommitService
                     }
                 }
 
+                var household = Household.Create(
+                    propertyUnitId: productionUnitId,
+                    householdSize: staging.HouseholdSize,
+                    maleCount: staging.MaleCount,
+                    femaleCount: staging.FemaleCount,
+                    adultCount: staging.AdultCount,
+                    childCount: staging.ChildCount,
+                    elderlyCount: staging.ElderlyCount,
+                    disabledCount: staging.DisabledCount,
+                    occupancyNature: staging.OccupancyNature.HasValue ? (OccupancyNature)staging.OccupancyNature.Value : null,
+                    occupancyStartDate: staging.OccupancyStartDate,
+                    notes: staging.Notes,
+                    createdByUserId: userId,
+                    isEmptyProperty: staging.IsEmptyProperty,
+                    emptyPropertyJustification: staging.EmptyPropertyJustification,
+                    surveyId: FindCommittedSurvey(staging.OriginalSurveyId, staging.OriginalPropertyUnitId,
+                        members.Select(p => p.OriginalEntityId).ToList()));
+
+                await _unitOfWork.Households.AddAsync(household, ct);
+
+                // Use TryAdd: the mobile app may reuse the PropertyUnit UUID as the Household UUID.
+                // If the key is already in _idMap (PropertyUnit mapping), preserve it — subsequent
+                // entities (Relations, Surveys, Claims) must resolve the PropertyUnit, not the Household.
+                _idMap.TryAdd(staging.OriginalEntityId, household.Id);
+                staging.SetCommittedEntityId(household.Id);
+                await _stagingHouseholdRepo.UpdateAsync(staging, ct);
+
                 foreach (var stagingPerson in members)
                 {
                     if (!_idMap.TryGetValue(stagingPerson.OriginalEntityId, out var prodPersonId))
@@ -1078,6 +1100,13 @@ public class CommitService : ICommitService
                     var person = await _unitOfWork.Persons.GetByIdAsync(prodPersonId, ct);
                     if (person != null)
                     {
+                        // A person merged with an existing record leaves the household another survey
+                        // recorded them in; that survey must keep showing them
+                        if (person.HouseholdId is { } previousId && previousId != household.Id
+                            && await _unitOfWork.Households.GetByIdAsync(previousId, ct) is { } previous
+                            && (previous.SurveyId is null || previous.SurveyId != household.SurveyId))
+                            await _unitOfWork.Persons.KeepFormerMemberAsync(previousId, person.Id, ct);
+
                         person.AssignToHousehold(household.Id, userId);
                         await _unitOfWork.Persons.UpdateAsync(person, ct);
                     }
@@ -1134,7 +1163,9 @@ public class CommitService : ICommitService
                     relationType: staging.RelationType,
                     occupancyType: staging.OccupancyType,
                     hasEvidence: staging.HasEvidence,
-                    createdByUserId: userId);
+                    createdByUserId: userId,
+                    surveyId: FindCommittedSurvey(
+                        staging.OriginalSurveyId, staging.OriginalPropertyUnitId, new[] { staging.OriginalPersonId }));
 
                 relation.UpdateRelationDetails(
                     relationType: staging.RelationType,
@@ -1371,13 +1402,9 @@ public class CommitService : ICommitService
                 // Generate a proper claim number
                 var claimNumber = await _claimNumberGenerator.GenerateNextClaimNumberAsync(ct);
 
-                // Resolve originating survey if present
-                Guid? productionSurveyId = null;
-                if (staging.OriginalOriginatingSurveyId.HasValue &&
-                    _idMap.TryGetValue(staging.OriginalOriginatingSurveyId.Value, out var surveyId))
-                {
-                    productionSurveyId = surveyId;
-                }
+                var productionSurveyId = FindCommittedSurvey(
+                    staging.OriginalOriginatingSurveyId, staging.OriginalPropertyUnitId,
+                    new[] { staging.OriginalPrimaryClaimantId.Value });
 
                 var claim = Claim.Create(
                     claimNumber: claimNumber,

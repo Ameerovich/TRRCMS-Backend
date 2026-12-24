@@ -87,6 +87,8 @@ public class GetEscalatedConflictsQueryHandler
             ConfidenceLevel = c.ConfidenceLevel,
             Status = c.Status,
             ResolutionAction = c.ResolutionAction,
+            ResolutionReason = c.ResolutionReason,
+            ResolutionNotes = c.ResolutionNotes,
             Priority = c.Priority,
             IsEscalated = c.IsEscalated,
             IsOverdue = c.IsOverdue || c.CheckIfOverdue(),

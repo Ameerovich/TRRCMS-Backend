@@ -106,6 +106,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IAuditService, AuditService>();
         services.AddScoped<IAuditValueDisplayService, AuditValueDisplayService>();
         services.AddScoped<IRecordHistoryReader, RecordHistoryReader>();
+        services.AddScoped<IConflictDecisionReader, ConflictDecisionReader>();
         services.AddScoped<IPersonDesignationService, PersonDesignationService>();
         services.AddScoped<IClaimNumberGenerator, ClaimNumberGenerator>();
         services.AddScoped<ICaseNumberGenerator, CaseNumberGenerator>();
@@ -122,6 +123,7 @@ public static class ServiceCollectionExtensions
             configuration.GetSection(ImportPipelineSettings.SectionName));
         services.AddScoped<IImportService, ImportService>();
         services.AddScoped<IStagingService, StagingService>();
+        services.AddScoped<IPackageBuildingResolver, PackageBuildingResolver>();
         services.AddScoped<IValidationPipeline, ValidationPipeline>();
 
         // ── Staging validators ───────────────────────────────────────

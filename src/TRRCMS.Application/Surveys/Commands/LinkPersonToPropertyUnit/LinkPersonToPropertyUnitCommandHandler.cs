@@ -55,9 +55,10 @@ public class LinkPersonToPropertyUnitCommandHandler : IRequestHandler<LinkPerson
         if (propertyUnit.BuildingId != survey.BuildingId)
             throw new ValidationException("Property unit does not belong to the survey's building");
 
-        // Check for existing relation
-        var existingRelation = await _unitOfWork.PersonPropertyRelations.GetByPersonAndPropertyUnitAsync(
-            request.PersonId, request.PropertyUnitId, cancellationToken);
+        // One relation per person in a survey; an earlier survey of the unit may hold its own
+        var existingRelation = (await _unitOfWork.PersonPropertyRelations.GetForSurveyAsync(
+                survey.Id, request.PropertyUnitId, cancellationToken))
+            .FirstOrDefault(r => r.PersonId == request.PersonId);
         if (existingRelation != null)
             throw new ValidationException($"Person is already linked with relation type: {existingRelation.RelationType}");
         var effectiveRelationType = request.RelationType.HasValue

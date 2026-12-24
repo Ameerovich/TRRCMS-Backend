@@ -102,16 +102,16 @@ public class GetOfficeSurveyByIdQueryHandler : IRequestHandler<GetOfficeSurveyBy
 
         if (survey.PropertyUnitId.HasValue)
         {
-            var households = (await _householdRepository.GetByPropertyUnitIdAsync(survey.PropertyUnitId.Value, cancellationToken)).ToList();
+            var households = await _householdRepository.GetForSurveyAsync(survey.Id, survey.PropertyUnitId.Value, cancellationToken);
             result.Households = _mapper.Map<List<HouseholdDto>>(households);
 
-            var relations = (await _personPropertyRelationRepository.GetByPropertyUnitIdAsync(survey.PropertyUnitId.Value, cancellationToken)).ToList();
+            var relations = await _personPropertyRelationRepository.GetForSurveyAsync(survey.Id, survey.PropertyUnitId.Value, cancellationToken);
             result.Relations = _mapper.Map<List<PersonPropertyRelationDto>>(relations);
 
             var personCount = 0;
             foreach (var household in households)
             {
-                var persons = await _personRepository.GetByHouseholdIdAsync(household.Id, cancellationToken);
+                var persons = await _personRepository.GetRecordedInHouseholdAsync(household.Id, cancellationToken);
                 personCount += persons.Count;
             }
 
@@ -125,7 +125,7 @@ public class GetOfficeSurveyByIdQueryHandler : IRequestHandler<GetOfficeSurveyBy
                 r.RelationType == RelationType.Heir);
 
             // Get evidence using EvidenceType? enum (null = no filter)
-            var evidence = await _evidenceRepository.GetBySurveyContextAsync(survey.PropertyUnitId ?? Guid.Empty, evidenceType: null, personId: null, cancellationToken);
+            var evidence = await _evidenceRepository.GetBySurveyContextAsync(survey.Id, survey.PropertyUnitId.Value, evidenceType: null, personId: null, cancellationToken);
             result.Evidence = _mapper.Map<List<EvidenceDto>>(evidence);
 
             result.DataSummary = new SurveyDataSummaryDto

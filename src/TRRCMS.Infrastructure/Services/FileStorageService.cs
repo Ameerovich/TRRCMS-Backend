@@ -1,5 +1,6 @@
 ﻿using System.Security.Cryptography;
 using Microsoft.Extensions.Configuration;
+using TRRCMS.Application.Common.Files;
 using TRRCMS.Application.Common.Interfaces;
 
 namespace TRRCMS.Infrastructure.Services;
@@ -133,27 +134,7 @@ public class FileStorageService : IFileStorageService
         }
     }
 
-    public string GetMimeType(string fileName)
-    {
-        var extension = Path.GetExtension(fileName).ToLowerInvariant();
-
-        return extension switch
-        {
-            ".jpg" or ".jpeg" => "image/jpeg",
-            ".png" => "image/png",
-            ".gif" => "image/gif",
-            ".pdf" => "application/pdf",
-            ".doc" => "application/msword",
-            ".docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            ".mp3" => "audio/mpeg",
-            ".wav" => "audio/wav",
-            ".ogg" => "audio/ogg",
-            ".m4a" => "audio/mp4",
-            ".aac" => "audio/aac",
-            ".mp4" => "audio/mp4",
-            _ => "application/octet-stream"
-        };
-    }
+    public string GetMimeType(string fileName) => FileTypes.MimeFromName(fileName);
 
     public bool ValidateFileSize(long fileSizeBytes)
     {

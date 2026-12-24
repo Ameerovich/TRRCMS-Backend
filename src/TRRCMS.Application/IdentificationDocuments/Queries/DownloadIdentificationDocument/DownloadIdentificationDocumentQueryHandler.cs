@@ -1,5 +1,6 @@
 using MediatR;
 using TRRCMS.Application.Common.Exceptions;
+using TRRCMS.Application.Common.Files;
 using TRRCMS.Application.Common.Interfaces;
 using TRRCMS.Domain.Entities;
 
@@ -36,15 +37,14 @@ public class DownloadIdentificationDocumentQueryHandler : IRequestHandler<Downlo
 
         var fileStream = await _fileStorageService.GetFileAsync(document.FilePath, cancellationToken);
 
+        var (fileName, mimeType) = FileTypes.Describe(
+            document.OriginalFileName, document.MimeType, document.Id, fileStream);
+
         return new DownloadIdentificationDocumentResult
         {
             FileStream = fileStream,
-            FileName = string.IsNullOrWhiteSpace(document.OriginalFileName)
-                ? $"{document.Id}"
-                : document.OriginalFileName,
-            MimeType = string.IsNullOrWhiteSpace(document.MimeType)
-                ? "application/octet-stream"
-                : document.MimeType
+            FileName = fileName,
+            MimeType = mimeType
         };
     }
 }

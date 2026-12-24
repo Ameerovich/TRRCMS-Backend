@@ -31,6 +31,7 @@ public class ConflictEntityLoader : IConflictEntityLoader
     private readonly IStagingRepository<StagingBuilding> _stagingBuildings;
     private readonly IStagingRepository<StagingHousehold> _stagingHouseholds;
     private readonly IStagingRepository<StagingPersonPropertyRelation> _stagingRelations;
+    private readonly IPackageBuildingResolver _buildingResolver;
     private readonly IMapper _mapper;
     private readonly ILogger<ConflictEntityLoader> _logger;
 
@@ -41,6 +42,7 @@ public class ConflictEntityLoader : IConflictEntityLoader
         IStagingRepository<StagingBuilding> stagingBuildings,
         IStagingRepository<StagingHousehold> stagingHouseholds,
         IStagingRepository<StagingPersonPropertyRelation> stagingRelations,
+        IPackageBuildingResolver buildingResolver,
         IMapper mapper,
         ILogger<ConflictEntityLoader> logger)
     {
@@ -50,6 +52,7 @@ public class ConflictEntityLoader : IConflictEntityLoader
         _stagingBuildings = stagingBuildings ?? throw new ArgumentNullException(nameof(stagingBuildings));
         _stagingHouseholds = stagingHouseholds ?? throw new ArgumentNullException(nameof(stagingHouseholds));
         _stagingRelations = stagingRelations ?? throw new ArgumentNullException(nameof(stagingRelations));
+        _buildingResolver = buildingResolver ?? throw new ArgumentNullException(nameof(buildingResolver));
         _mapper = mapper ?? throw new ArgumentNullException(nameof(mapper));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
@@ -300,14 +303,12 @@ public class ConflictEntityLoader : IConflictEntityLoader
 
             var building = await _stagingBuildings.GetByPackageAndOriginalIdAsync(
                 packageId, unit.OriginalBuildingId, ct);
+            // The building may have been renumbered since the tablet downloaded it
+            var match = building is null ? null : await _buildingResolver.ResolveAsync(building, ct);
 
             locations.Add(new PersonLocationDto
             {
-                BuildingCode = building is null
-                    ? null
-                    : building.BuildingId ?? $"{building.GovernorateCode}{building.DistrictCode}" +
-                      $"{building.SubDistrictCode}{building.CommunityCode}" +
-                      $"{building.NeighborhoodCode}{building.BuildingNumber}",
+                BuildingCode = match?.Building.BuildingId ?? building?.GetBuildingCode(),
                 CommunityName = NameOrCode(building?.CommunityName, building?.CommunityCode),
                 NeighborhoodName = NameOrCode(building?.NeighborhoodName, building?.NeighborhoodCode),
                 UnitIdentifier = unit.UnitIdentifier,

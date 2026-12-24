@@ -47,6 +47,11 @@ public class BuildingRepository : IBuildingRepository
             .FirstOrDefaultAsync(b => b.BuildingId == buildingId && !b.IsDeleted, cancellationToken);
     }
 
+    public async Task AddFormerCodeAsync(BuildingFormerCode formerCode, CancellationToken cancellationToken = default)
+    {
+        await _context.BuildingFormerCodes.AddAsync(formerCode, cancellationToken);
+    }
+
     public async Task<List<Building>> GetAllAsync(CancellationToken cancellationToken = default)
     {
         return await _context.Buildings

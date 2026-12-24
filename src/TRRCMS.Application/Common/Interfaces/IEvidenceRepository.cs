@@ -16,9 +16,10 @@ public interface IEvidenceRepository
     Task<IEnumerable<Evidence>> GetCurrentVersionsAsync(CancellationToken cancellationToken = default);
 
     /// <summary>
-    /// Get all evidence for a survey context (by property relations linked to the survey's property unit)
+    /// Evidence attached to the relations a survey recorded on its unit
     /// </summary>
     Task<List<Evidence>> GetBySurveyContextAsync(
+        Guid surveyId,
         Guid propertyUnitId,
         EvidenceType? evidenceType = null,
         Guid? personId = null,

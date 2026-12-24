@@ -63,8 +63,8 @@ public class GetHouseholdsForSurveyQueryHandler : IRequestHandler<GetHouseholdsF
         // Get property unit
         var propertyUnit = await _propertyUnitRepository.GetByIdAsync(survey.PropertyUnitId.Value, cancellationToken);
 
-        // Get households for this property unit
-        var households = await _householdRepository.GetByPropertyUnitIdAsync(survey.PropertyUnitId.Value, cancellationToken);
+        // Only this survey's households: the unit may have been surveyed before
+        var households = await _householdRepository.GetForSurveyAsync(survey.Id, survey.PropertyUnitId.Value, cancellationToken);
 
         // Map to DTOs
         var result = households.Select(household =>

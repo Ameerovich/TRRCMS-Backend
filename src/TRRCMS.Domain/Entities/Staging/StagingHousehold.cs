@@ -52,6 +52,11 @@ public class StagingHousehold : BaseStagingEntity
     /// <summary>households.empty_property_justification (schema 1.10+)</summary>
     public string? EmptyPropertyJustification { get; private set; }
 
+    /// <summary>
+    /// Survey (package id) this record was collected in: optional survey_id column, schema 1.10.
+    /// </summary>
+    public Guid? OriginalSurveyId { get; private set; }
+
     /// <summary>EF Core constructor.</summary>
     private StagingHousehold() : base()
     {
@@ -75,13 +80,15 @@ public class StagingHousehold : BaseStagingEntity
         DateTime? occupancyStartDate = null,
         string? notes = null,
         bool isEmptyProperty = false,
-        string? emptyPropertyJustification = null)
+        string? emptyPropertyJustification = null,
+        Guid? originalSurveyId = null)
     {
         var entity = new StagingHousehold
         {
             IsEmptyProperty = isEmptyProperty,
             EmptyPropertyJustification = emptyPropertyJustification,
             OriginalPropertyUnitId = originalPropertyUnitId,
+            OriginalSurveyId = originalSurveyId,
             HouseholdSize = householdSize,
             MaleCount = maleCount,
             FemaleCount = femaleCount,

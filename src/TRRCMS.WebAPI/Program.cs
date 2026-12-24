@@ -98,7 +98,7 @@ if (builder.Environment.IsDevelopment())
             policy.AllowAnyOrigin()
                   .AllowAnyMethod()
                   .AllowAnyHeader()
-                  .WithExposedHeaders("Token-Expired", "WWW-Authenticate");
+                  .WithExposedHeaders("Token-Expired", "WWW-Authenticate", "Content-Disposition");
         });
     });
 }
@@ -116,7 +116,7 @@ else
                   .AllowAnyMethod()
                   .AllowAnyHeader()
                   .AllowCredentials()
-                  .WithExposedHeaders("Token-Expired", "WWW-Authenticate");
+                  .WithExposedHeaders("Token-Expired", "WWW-Authenticate", "Content-Disposition");
         });
     });
 }

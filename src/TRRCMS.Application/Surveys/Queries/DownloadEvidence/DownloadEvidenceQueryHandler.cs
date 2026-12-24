@@ -1,5 +1,6 @@
 ﻿using MediatR;
 using TRRCMS.Application.Common.Exceptions;
+using TRRCMS.Application.Common.Files;
 using TRRCMS.Application.Common.Interfaces;
 
 namespace TRRCMS.Application.Surveys.Queries.DownloadEvidence;
@@ -39,12 +40,15 @@ public class DownloadEvidenceQueryHandler : IRequestHandler<DownloadEvidenceQuer
         // Get file stream
         var fileStream = await _fileStorageService.GetFileAsync(evidence.FilePath, cancellationToken);
 
+        var (fileName, mimeType) = FileTypes.Describe(
+            evidence.OriginalFileName, evidence.MimeType, evidence.Id, fileStream);
+
         // Return result
         return new DownloadEvidenceResult
         {
             FileStream = fileStream,
-            FileName = evidence.OriginalFileName,
-            MimeType = evidence.MimeType,
+            FileName = fileName,
+            MimeType = mimeType,
             FileSizeBytes = evidence.FileSizeBytes
         };
     }

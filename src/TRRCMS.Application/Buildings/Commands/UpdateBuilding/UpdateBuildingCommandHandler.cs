@@ -81,6 +81,7 @@ public class UpdateBuildingCommandHandler : IRequestHandler<UpdateBuildingComman
                                       $"{commCodeEff}{neighCodeEff}{request.BuildingNumber}";
             changedFields.Add("BuildingCode");
 
+            var previousCode = building.BuildingId;
             building.UpdateAdministrativeCodes(
                 govCodeEff,
                 distCodeEff,
@@ -94,6 +95,10 @@ public class UpdateBuildingCommandHandler : IRequestHandler<UpdateBuildingComman
                 request.CommunityName,
                 request.NeighborhoodName,
                 currentUserId);
+
+            if (building.BuildingId != previousCode)
+                await _buildingRepository.AddFormerCodeAsync(
+                    Domain.Entities.BuildingFormerCode.Create(building.Id, previousCode, currentUserId), cancellationToken);
         }
 
         // Update building type

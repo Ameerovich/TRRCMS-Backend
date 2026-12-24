@@ -33,6 +33,7 @@ public class StagePackageCommandHandler : IRequestHandler<StagePackageCommand, S
     private readonly IStagingRepository<StagingEvidence> _evidenceRepo;
     private readonly IStagingRepository<StagingClaim> _claimRepo;
     private readonly IStagingRepository<StagingSurvey> _surveyRepo;
+    private readonly IPackageBuildingResolver _buildingResolver;
     private readonly ICurrentUserService _currentUserService;
     private readonly IAuditService _auditService;
     private readonly ILogger<StagePackageCommandHandler> _logger;
@@ -50,6 +51,7 @@ public class StagePackageCommandHandler : IRequestHandler<StagePackageCommand, S
         IStagingRepository<StagingEvidence> evidenceRepo,
         IStagingRepository<StagingClaim> claimRepo,
         IStagingRepository<StagingSurvey> surveyRepo,
+        IPackageBuildingResolver buildingResolver,
         ICurrentUserService currentUserService,
         IAuditService auditService,
         ILogger<StagePackageCommandHandler> logger)
@@ -66,6 +68,7 @@ public class StagePackageCommandHandler : IRequestHandler<StagePackageCommand, S
         _evidenceRepo = evidenceRepo;
         _claimRepo = claimRepo;
         _surveyRepo = surveyRepo;
+        _buildingResolver = buildingResolver;
         _currentUserService = currentUserService;
         _auditService = auditService;
         _logger = logger;
@@ -367,6 +370,8 @@ public class StagePackageCommandHandler : IRequestHandler<StagePackageCommand, S
         }
 
         dto.DuplicateDetectionPending = !dto.DuplicateDetectionRan;
+
+        dto.BuildingUpdates = await _buildingResolver.GetNoticesAsync(importPackageId, cancellationToken);
 
         // Per-entity-type counts
         dto.Buildings = await BuildEntitySummaryAsync(_buildingRepo, "Building", importPackageId, cancellationToken);

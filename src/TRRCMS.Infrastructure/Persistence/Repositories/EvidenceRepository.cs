@@ -85,14 +85,14 @@ public class EvidenceRepository : IEvidenceRepository
     }
 
     public async Task<List<Evidence>> GetBySurveyContextAsync(
+        Guid surveyId,
         Guid propertyUnitId,
         EvidenceType? evidenceType = null,
         Guid? personId = null,
         CancellationToken cancellationToken = default)
     {
-        var relationIds = await _context.PersonPropertyRelations
-            .Where(ppr => !ppr.IsDeleted)
-            .Where(ppr => ppr.PropertyUnitId == propertyUnitId)
+        var relations = await _context.RelationsOfSurveyAsync(surveyId, propertyUnitId, cancellationToken);
+        var relationIds = await relations
             .Where(ppr => !personId.HasValue || ppr.PersonId == personId.Value)
             .Select(ppr => ppr.Id)
             .ToListAsync(cancellationToken);

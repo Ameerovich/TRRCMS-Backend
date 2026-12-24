@@ -593,6 +593,42 @@ namespace TRRCMS.Infrastructure.Migrations
                     b.ToTable("BuildingDocuments", (string)null);
                 });
 
+            modelBuilder.Entity("TRRCMS.Domain.Entities.BuildingFormerCode", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("BuildingId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(17)
+                        .HasColumnType("character varying(17)")
+                        .HasComment("17-digit code the building had before it was renumbered");
+
+                    b.Property<DateTime>("ReplacedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("ReplacedBy")
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("bytea");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("BuildingId");
+
+                    b.HasIndex("Code")
+                        .HasDatabaseName("IX_BuildingFormerCodes_Code");
+
+                    b.ToTable("BuildingFormerCodes", (string)null);
+                });
+
             modelBuilder.Entity("TRRCMS.Domain.Entities.Case", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1600,6 +1636,10 @@ namespace TRRCMS.Infrastructure.Migrations
                         .HasColumnType("bytea")
                         .HasComment("Concurrency token");
 
+                    b.Property<Guid?>("SurveyId")
+                        .HasColumnType("uuid")
+                        .HasComment("Survey that recorded this household");
+
                     b.HasKey("Id");
 
                     b.HasIndex("IsDeleted")
@@ -1608,7 +1648,38 @@ namespace TRRCMS.Infrastructure.Migrations
                     b.HasIndex("PropertyUnitId")
                         .HasDatabaseName("IX_Household_PropertyUnitId");
 
+                    b.HasIndex("SurveyId")
+                        .HasDatabaseName("IX_Household_SurveyId");
+
                     b.ToTable("Households", (string)null);
+                });
+
+            modelBuilder.Entity("TRRCMS.Domain.Entities.HouseholdFormerMember", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("HouseholdId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PersonId")
+                        .HasColumnType("uuid");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("bytea");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PersonId");
+
+                    b.HasIndex("HouseholdId", "PersonId")
+                        .IsUnique()
+                        .HasDatabaseName("IX_HouseholdFormerMembers_HouseholdId_PersonId");
+
+                    b.ToTable("HouseholdFormerMembers", (string)null);
                 });
 
             modelBuilder.Entity("TRRCMS.Domain.Entities.IdentificationDocument", b =>
@@ -2672,6 +2743,10 @@ namespace TRRCMS.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("AssignmentId")
+                        .HasColumnType("uuid")
+                        .HasComment("Assignment the building was downloaded with — not a FK, checked by the building resolver");
+
                     b.Property<string>("BuildingGeometryWkt")
                         .HasMaxLength(8000)
                         .HasColumnType("character varying(8000)")
@@ -2776,6 +2851,10 @@ namespace TRRCMS.Infrastructure.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("bytea");
 
+                    b.Property<Guid?>("ServerBuildingId")
+                        .HasColumnType("uuid")
+                        .HasComment("Permanent building id sent back by the tablet — not a FK, checked by the building resolver");
+
                     b.Property<DateTime>("StagedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -2814,6 +2893,9 @@ namespace TRRCMS.Infrastructure.Migrations
 
                     b.HasIndex("ImportPackageId")
                         .HasDatabaseName("IX_StagingBuildings_ImportPackageId");
+
+                    b.HasIndex("OriginalEntityId")
+                        .HasDatabaseName("IX_StagingBuildings_OriginalEntityId");
 
                     b.HasIndex("ImportPackageId", "OriginalEntityId")
                         .IsUnique()
@@ -3301,6 +3383,9 @@ namespace TRRCMS.Infrastructure.Migrations
                         .HasColumnType("uuid")
                         .HasComment("Original PropertyUnit UUID from .uhc — not a FK to production PropertyUnits");
 
+                    b.Property<Guid?>("OriginalSurveyId")
+                        .HasColumnType("uuid");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .ValueGeneratedOnAddOrUpdate()
@@ -3626,6 +3711,9 @@ namespace TRRCMS.Infrastructure.Migrations
                     b.Property<Guid>("OriginalPropertyUnitId")
                         .HasColumnType("uuid")
                         .HasComment("Original PropertyUnit UUID from .uhc — not a FK to production PropertyUnits");
+
+                    b.Property<Guid?>("OriginalSurveyId")
+                        .HasColumnType("uuid");
 
                     b.Property<decimal?>("OwnershipShare")
                         .HasPrecision(18, 4)
@@ -4777,6 +4865,15 @@ namespace TRRCMS.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("TRRCMS.Domain.Entities.BuildingFormerCode", b =>
+                {
+                    b.HasOne("TRRCMS.Domain.Entities.Building", null)
+                        .WithMany()
+                        .HasForeignKey("BuildingId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("TRRCMS.Domain.Entities.Case", b =>
                 {
                     b.HasOne("TRRCMS.Domain.Entities.Claim", "ClosedByClaim")
@@ -4912,7 +5009,27 @@ namespace TRRCMS.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.HasOne("TRRCMS.Domain.Entities.Survey", null)
+                        .WithMany()
+                        .HasForeignKey("SurveyId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.Navigation("PropertyUnit");
+                });
+
+            modelBuilder.Entity("TRRCMS.Domain.Entities.HouseholdFormerMember", b =>
+                {
+                    b.HasOne("TRRCMS.Domain.Entities.Household", null)
+                        .WithMany()
+                        .HasForeignKey("HouseholdId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("TRRCMS.Domain.Entities.Person", null)
+                        .WithMany()
+                        .HasForeignKey("PersonId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("TRRCMS.Domain.Entities.IdentificationDocument", b =>

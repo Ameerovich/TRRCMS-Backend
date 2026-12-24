@@ -46,19 +46,33 @@ public class BuildingAssignmentsController : ControllerBase
     }
 
     /// <summary>
-    /// Get available field collectors for assignment.
+    /// Get available field collectors for assignment, page by page.
     /// </summary>
+    /// <remarks>
+    /// Without <c>pageSize</c> every matching collector is returned in one page.
+    /// Filters and search apply to all collectors, not only to the requested page.
+    /// </remarks>
+    /// <param name="isAvailable">Only available (true) or unavailable (false) collectors</param>
+    /// <param name="teamName">Part of the team name</param>
+    /// <param name="searchTerm">Part of the name, username or tablet id</param>
+    /// <param name="hasAssignedTablet">Only collectors with (true) or without (false) a tablet</param>
+    /// <param name="sortByWorkloadAscending">Least busy first (default) or busiest first</param>
+    /// <param name="page">Page number, starting at 1</param>
+    /// <param name="pageSize">Collectors per page, 1 to 100</param>
+    /// <param name="cancellationToken">Cancellation token</param>
     [HttpGet("field-collectors")]
     [Authorize(Policy = "CanAssignBuildings")]
-    [ProducesResponseType(typeof(ListResponse<AvailableFieldCollectorDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(PagedResult<AvailableFieldCollectorDto>), StatusCodes.Status200OK)]
     [ProducesResponseType(StatusCodes.Status401Unauthorized)]
     [ProducesResponseType(StatusCodes.Status403Forbidden)]
-    public async Task<ActionResult<ListResponse<AvailableFieldCollectorDto>>> GetAvailableFieldCollectors(
+    public async Task<ActionResult<PagedResult<AvailableFieldCollectorDto>>> GetAvailableFieldCollectors(
         [FromQuery] bool? isAvailable,
         [FromQuery] string? teamName,
         [FromQuery] string? searchTerm,
         [FromQuery] bool? hasAssignedTablet,
         [FromQuery] bool sortByWorkloadAscending = true,
+        [FromQuery] int? page = null,
+        [FromQuery] int? pageSize = null,
         CancellationToken cancellationToken = default)
     {
         var query = new GetAvailableFieldCollectorsQuery
@@ -67,10 +81,12 @@ public class BuildingAssignmentsController : ControllerBase
             TeamName = teamName,
             SearchTerm = searchTerm,
             HasAssignedTablet = hasAssignedTablet,
-            SortByWorkloadAscending = sortByWorkloadAscending
+            SortByWorkloadAscending = sortByWorkloadAscending,
+            PageNumber = page,
+            PageSize = pageSize
         };
 
         var result = await _mediator.Send(query, cancellationToken);
-        return Ok(ListResponse<AvailableFieldCollectorDto>.From(result));
+        return Ok(result);
     }
 }

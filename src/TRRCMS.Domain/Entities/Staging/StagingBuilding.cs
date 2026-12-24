@@ -80,6 +80,21 @@ public class StagingBuilding : BaseStagingEntity
     public decimal? Longitude { get; private set; }
     /// <summary>Additional notes (الوصف العام).</summary>
     public string? Notes { get; private set; }
+
+    /// <summary>
+    /// Permanent id of the building in this system, as downloaded by the tablet
+    /// (optional server_building_id column, schema 1.10).
+    /// </summary>
+    public Guid? ServerBuildingId { get; private set; }
+
+    /// <summary>
+    /// Assignment the tablet downloaded the building with (optional assignment_id column, schema 1.10).
+    /// </summary>
+    public Guid? AssignmentId { get; private set; }
+
+    /// <summary>17-digit code composed from the package's administrative codes and building number.</summary>
+    public string GetBuildingCode() =>
+        $"{GovernorateCode}{DistrictCode}{SubDistrictCode}{CommunityCode}{NeighborhoodCode}{BuildingNumber}";
     /// <summary>EF Core constructor.</summary>
     private StagingBuilding() : base()
     {
@@ -119,7 +134,9 @@ public class StagingBuilding : BaseStagingEntity
         string? districtName = null,
         string? subDistrictName = null,
         string? communityName = null,
-        string? neighborhoodName = null)
+        string? neighborhoodName = null,
+        Guid? serverBuildingId = null,
+        Guid? assignmentId = null)
     {
         var entity = new StagingBuilding
         {
@@ -143,7 +160,9 @@ public class StagingBuilding : BaseStagingEntity
             DistrictName = districtName,
             SubDistrictName = subDistrictName,
             CommunityName = communityName,
-            NeighborhoodName = neighborhoodName
+            NeighborhoodName = neighborhoodName,
+            ServerBuildingId = serverBuildingId,
+            AssignmentId = assignmentId
         };
 
         entity.InitializeStagingMetadata(importPackageId, originalEntityId);

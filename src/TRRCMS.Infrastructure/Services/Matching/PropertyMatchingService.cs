@@ -23,16 +23,16 @@ namespace TRRCMS.Infrastructure.Services.Matching;
 /// </summary>
 public class PropertyMatchingService
 {
-    private readonly IBuildingRepository _buildingRepository;
+    private readonly IPackageBuildingResolver _buildingResolver;
     private readonly IPropertyUnitRepository _propertyUnitRepository;
     private readonly ILogger<PropertyMatchingService> _logger;
 
     public PropertyMatchingService(
-        IBuildingRepository buildingRepository,
+        IPackageBuildingResolver buildingResolver,
         IPropertyUnitRepository propertyUnitRepository,
         ILogger<PropertyMatchingService> logger)
     {
-        _buildingRepository = buildingRepository;
+        _buildingResolver = buildingResolver;
         _propertyUnitRepository = propertyUnitRepository;
         _logger = logger;
     }
@@ -55,10 +55,14 @@ public class PropertyMatchingService
             return results;
 
         // Build lookup: OriginalEntityId → BuildingCode (17-digit)
-        // StagingPropertyUnit.OriginalBuildingId references StagingBuilding.OriginalEntityId
-        var buildingCodeByOriginalId = stagingBuildings
-            .Where(b => !string.IsNullOrWhiteSpace(b.BuildingId))
-            .ToDictionary(b => b.OriginalEntityId, b => b.BuildingId!);
+        // StagingPropertyUnit.OriginalBuildingId references StagingBuilding.OriginalEntityId.
+        // A building renumbered in the system is known there by its current code, not the package's.
+        var buildingCodeByOriginalId = new Dictionary<Guid, string>();
+        foreach (var building in stagingBuildings)
+        {
+            var match = await _buildingResolver.ResolveAsync(building, cancellationToken);
+            buildingCodeByOriginalId[building.OriginalEntityId] = match?.Building.BuildingId ?? building.GetBuildingCode();
+        }
 
         // Phase 1: Within-batch duplicates
         var withinBatchResults = DetectWithinBatchDuplicates(

@@ -43,6 +43,11 @@ public class ConflictDto
     public string Status { get; set; } = string.Empty;
 
     public ConflictResolutionAction? ResolutionAction { get; set; }
+
+    /// <summary>Why the reviewer merged the records or kept them separate.</summary>
+    public string? ResolutionReason { get; set; }
+    public string? ResolutionNotes { get; set; }
+
     public string Priority { get; set; } = string.Empty;
     public bool IsEscalated { get; set; }
     public bool IsOverdue { get; set; }

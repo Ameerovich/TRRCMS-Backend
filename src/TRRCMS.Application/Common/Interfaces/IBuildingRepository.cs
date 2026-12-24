@@ -14,6 +14,9 @@ public interface IBuildingRepository
 
     Task<Building?> GetByBuildingIdAsync(string buildingId, CancellationToken cancellationToken = default);
 
+    /// <summary>Remember a code the building no longer uses, so that tablets still carrying it are recognised.</summary>
+    Task AddFormerCodeAsync(BuildingFormerCode formerCode, CancellationToken cancellationToken = default);
+
     Task<List<Building>> GetAllAsync(CancellationToken cancellationToken = default);
 
     Task<Building> AddAsync(Building building, CancellationToken cancellationToken = default);
