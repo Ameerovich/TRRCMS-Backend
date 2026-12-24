@@ -8,7 +8,8 @@ namespace TRRCMS.Application.Surveys.Commands.DeleteHouseholdInSurvey;
 
 /// <summary>
 /// Handler for DeleteHouseholdInSurveyCommand.
-/// Cascade soft-deletes household → persons → relations → evidences.
+/// Cascade soft-deletes household → persons → relations → evidences. What another survey recorded
+/// about a person is kept, and so is the person.
 /// حذف الأسرة مع جميع البيانات المرتبطة
 /// </summary>
 public class DeleteHouseholdInSurveyCommandHandler : IRequestHandler<DeleteHouseholdInSurveyCommand, DeleteResultDto>
@@ -58,6 +59,9 @@ public class DeleteHouseholdInSurveyCommandHandler : IRequestHandler<DeleteHouse
         if (propertyUnit == null || propertyUnit.BuildingId != survey.BuildingId)
             throw new ValidationException("Household does not belong to this survey's building");
 
+        if (household.SurveyId.HasValue && household.SurveyId != survey.Id)
+            throw new ValidationException("Household was recorded by another survey and cannot be deleted from this one");
+
         var affectedEntities = new List<DeletedEntityInfo>();
 
         // CASCADE: Delete persons in this household → their relations → their evidences
@@ -66,7 +70,13 @@ public class DeleteHouseholdInSurveyCommandHandler : IRequestHandler<DeleteHouse
         {
             // Delete person's relations
             var relations = await _unitOfWork.PersonPropertyRelations.GetByPersonIdAsync(person.Id, cancellationToken);
-            foreach (var relation in relations.Where(r => !r.IsDeleted))
+            var ownRelations = relations.Where(r => !r.IsDeleted
+                && (r.SurveyId == survey.Id
+                    || (r.SurveyId == null && r.PropertyUnitId == household.PropertyUnitId))).ToList();
+            var usedElsewhere = relations.Any(r => !r.IsDeleted && !ownRelations.Contains(r))
+                || await _unitOfWork.Persons.IsUsedOutsideSurveyAsync(person.Id, survey.Id, cancellationToken);
+
+            foreach (var relation in ownRelations)
             {
                 // Delete evidences linked to relation
                 var evidences = await _unitOfWork.Evidences.GetByRelationIdAsync(relation.Id, cancellationToken);
@@ -90,6 +100,13 @@ public class DeleteHouseholdInSurveyCommandHandler : IRequestHandler<DeleteHouse
                     EntityType = "PersonPropertyRelation",
                     EntityIdentifier = $"Relation {relation.RelationType}"
                 });
+            }
+
+            if (usedElsewhere)
+            {
+                person.RemoveFromHousehold(currentUserId);
+                await _unitOfWork.Persons.UpdateAsync(person, cancellationToken);
+                continue;
             }
 
             // Delete identification documents linked to person

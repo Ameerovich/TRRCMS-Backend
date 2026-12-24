@@ -21,6 +21,28 @@ namespace TRRCMS.Application.Common.Interfaces
         /// Get all persons in a household
         /// </summary>
         Task<List<Person>> GetByHouseholdIdAsync(Guid householdId, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Everyone recorded in the household: its current members, and those another survey has since
+        /// moved to its own household. Use it to show a household; use
+        /// <see cref="GetByHouseholdIdAsync"/> to change or delete its members.
+        /// </summary>
+        Task<List<Person>> GetRecordedInHouseholdAsync(Guid householdId, CancellationToken cancellationToken = default);
+
+        /// <summary>Remember that the person was recorded in the household, before moving them out of it.</summary>
+        Task KeepFormerMemberAsync(Guid householdId, Guid personId, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// Before a merge deletes a person: the households they were recorded in keep showing the
+        /// surviving person.
+        /// </summary>
+        Task MoveHouseholdMembershipsAsync(Person discarded, Person master, CancellationToken cancellationToken = default);
+
+        /// <summary>
+        /// True when something other than the given survey refers to the person: a claim, another
+        /// survey's contact, or a household recorded by another survey. Relations are not looked at.
+        /// </summary>
+        Task<bool> IsUsedOutsideSurveyAsync(Guid personId, Guid surveyId, CancellationToken cancellationToken = default);
         /// <summary>
         /// Get non-deleted persons by ids (missing ids are skipped)
         /// </summary>

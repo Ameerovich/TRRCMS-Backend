@@ -12,6 +12,9 @@ public class Household : BaseAuditableEntity
     /// <summary>Foreign key to property unit.</summary>
     public Guid PropertyUnitId { get; private set; }
 
+    /// <summary>Survey that recorded this household. Null when it was created outside a survey.</summary>
+    public Guid? SurveyId { get; private set; }
+
     /// <summary>Total household members (عدد الأفراد) — 1–50, or 0 when <see cref="IsEmptyProperty"/>.</summary>
     public int HouseholdSize { get; private set; }
 
@@ -78,7 +81,8 @@ public class Household : BaseAuditableEntity
         string? notes,
         Guid createdByUserId,
         bool isEmptyProperty = false,
-        string? emptyPropertyJustification = null)
+        string? emptyPropertyJustification = null,
+        Guid? surveyId = null)
     {
         var household = new Household
         {
@@ -87,6 +91,7 @@ public class Household : BaseAuditableEntity
                 ? null
                 : emptyPropertyJustification.Trim(),
             PropertyUnitId = propertyUnitId,
+            SurveyId = surveyId,
             HouseholdSize = householdSize,
             MaleCount = maleCount,
             FemaleCount = femaleCount,

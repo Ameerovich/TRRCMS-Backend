@@ -55,7 +55,7 @@ public class GetHouseholdPersonsQueryHandler : IRequestHandler<GetHouseholdPerso
         }
 
         // Get persons for this household
-        var persons = await _personRepository.GetByHouseholdIdAsync(request.HouseholdId, cancellationToken);
+        var persons = await _personRepository.GetRecordedInHouseholdAsync(request.HouseholdId, cancellationToken);
         var personList = persons.ToList();
 
         // Include the survey's contact person (has no household but belongs to the survey)

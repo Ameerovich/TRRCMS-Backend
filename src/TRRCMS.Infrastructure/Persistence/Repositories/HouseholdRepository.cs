@@ -36,6 +36,16 @@ public class HouseholdRepository : IHouseholdRepository
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<List<Household>> GetForSurveyAsync(Guid surveyId, Guid propertyUnitId, CancellationToken cancellationToken = default)
+    {
+        var households = await _context.HouseholdsOfSurveyAsync(surveyId, propertyUnitId, cancellationToken);
+        return await households
+            .Include(h => h.PropertyUnit)
+            .Include(h => h.Members)
+            .OrderBy(h => h.CreatedAtUtc)
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<IEnumerable<Household>> GetByPropertyUnitIdAsync(Guid propertyUnitId, CancellationToken cancellationToken = default)
     {
         return await _context.Households

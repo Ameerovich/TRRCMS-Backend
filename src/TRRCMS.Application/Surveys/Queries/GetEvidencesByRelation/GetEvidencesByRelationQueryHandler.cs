@@ -1,5 +1,6 @@
 using MediatR;
 using TRRCMS.Application.Common.Exceptions;
+using TRRCMS.Application.Common.Files;
 using TRRCMS.Application.Common.Interfaces;
 using TRRCMS.Application.Evidences.Dtos;
 using TRRCMS.Domain.Entities;
@@ -76,7 +77,7 @@ public class GetEvidencesByRelationQueryHandler : IRequestHandler<GetEvidencesBy
             OriginalFileName = e.OriginalFileName,
             FilePath = e.FilePath,
             FileSizeBytes = e.FileSizeBytes,
-            MimeType = e.MimeType,
+            MimeType = FileTypes.EffectiveMime(e.MimeType, e.OriginalFileName),
             FileHash = e.FileHash,
             DocumentIssuedDate = e.DocumentIssuedDate,
             DocumentExpiryDate = e.DocumentExpiryDate,

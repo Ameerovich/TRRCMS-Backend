@@ -152,10 +152,10 @@ public interface IBuildingAssignmentRepository
 
     
     /// <summary>
-    /// Get assignment statistics for a field collector
+    /// Workload of every field collector with active assignments, in one query.
+    /// Collectors without active assignments are absent.
     /// </summary>
-    Task<FieldCollectorAssignmentStats> GetFieldCollectorStatsAsync(
-        Guid fieldCollectorId,
+    Task<Dictionary<Guid, FieldCollectorWorkload>> GetFieldCollectorWorkloadsAsync(
         CancellationToken cancellationToken = default);
     
     /// <summary>
@@ -194,22 +194,9 @@ public interface IBuildingAssignmentRepository
 }
 
 /// <summary>
-/// Statistics for a field collector's assignments
+/// Active work of one field collector.
 /// </summary>
-public class FieldCollectorAssignmentStats
-{
-    public int TotalAssignments { get; set; }
-    public int ActiveAssignments { get; set; }
-    public int PendingTransfer { get; set; }
-    public int Transferred { get; set; }
-    public int Completed { get; set; }
-    public int OverdueAssignments { get; set; }
-    public int TotalPropertyUnits { get; set; }
-    public int CompletedPropertyUnits { get; set; }
-    public decimal CompletionPercentage => TotalPropertyUnits > 0 
-        ? (decimal)CompletedPropertyUnits / TotalPropertyUnits * 100 
-        : 0;
-}
+public sealed record FieldCollectorWorkload(int ActiveAssignments, int PendingTransfer, int TotalPropertyUnits);
 
 /// <summary>
 /// Overall assignment statistics

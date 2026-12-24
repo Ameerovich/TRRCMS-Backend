@@ -51,4 +51,10 @@ public class RecordHistoryEntryDto
     /// a deletion lists the last known values with no new value.
     /// </summary>
     public List<AuditChangeDto> Changes { get; set; } = new();
+
+    /// <summary>
+    /// The merge or keep-separate decision behind this entry, with the reviewer's reason and notes.
+    /// Null for entries that do not come from a duplicate review.
+    /// </summary>
+    public ConflictDecisionDto? ConflictDecision { get; set; }
 }

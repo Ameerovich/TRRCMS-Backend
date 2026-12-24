@@ -11,6 +11,9 @@ public class PersonPropertyRelationDto
     public Guid PersonId { get; set; }
     public Guid PropertyUnitId { get; set; }
 
+    /// <summary>Survey that recorded this relation; null when created outside a survey.</summary>
+    public Guid? SurveyId { get; set; }
+
     /// <summary>
     /// نوع العلاقة - Returned as integer: Owner=1, Occupant=2, Tenant=3, Guest=4, Heir=5, Other=99
     /// </summary>

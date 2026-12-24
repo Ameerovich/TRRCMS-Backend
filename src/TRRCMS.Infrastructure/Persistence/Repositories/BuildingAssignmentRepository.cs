@@ -328,31 +328,23 @@ public class BuildingAssignmentRepository : IBuildingAssignmentRepository
             .FirstOrDefaultAsync(ba => ba.Id == revisit.OriginalAssignmentId.Value, cancellationToken);
     }
 
-    public async Task<FieldCollectorAssignmentStats> GetFieldCollectorStatsAsync(
-        Guid fieldCollectorId,
+    public async Task<Dictionary<Guid, FieldCollectorWorkload>> GetFieldCollectorWorkloadsAsync(
         CancellationToken cancellationToken = default)
     {
-        var assignments = await _context.BuildingAssignments
-            .Where(ba => ba.FieldCollectorId == fieldCollectorId)
-            .ToListAsync(cancellationToken);
-
-        var activeAssignments = assignments.Where(a => a.IsActive).ToList();
-        var now = DateTime.UtcNow;
-
-        return new FieldCollectorAssignmentStats
-        {
-            TotalAssignments = assignments.Count,
-            ActiveAssignments = activeAssignments.Count,
-            PendingTransfer = activeAssignments.Count(a => a.TransferStatus == TransferStatus.Pending),
-            Transferred = activeAssignments.Count(a => a.TransferStatus == TransferStatus.Transferred),
-            Completed = assignments.Count(a => a.ActualCompletionDate.HasValue),
-            OverdueAssignments = activeAssignments.Count(a => 
-                a.TargetCompletionDate.HasValue && 
-                !a.ActualCompletionDate.HasValue && 
-                a.TargetCompletionDate.Value < now),
-            TotalPropertyUnits = activeAssignments.Sum(a => a.TotalPropertyUnits),
-            CompletedPropertyUnits = activeAssignments.Sum(a => a.CompletedPropertyUnits)
-        };
+        return await _context.BuildingAssignments
+            .Where(ba => ba.IsActive)
+            .GroupBy(ba => ba.FieldCollectorId)
+            .Select(g => new
+            {
+                CollectorId = g.Key,
+                Active = g.Count(),
+                Pending = g.Count(a => a.TransferStatus == TransferStatus.Pending),
+                Units = g.Sum(a => a.TotalPropertyUnits)
+            })
+            .ToDictionaryAsync(
+                w => w.CollectorId,
+                w => new FieldCollectorWorkload(w.Active, w.Pending, w.Units),
+                cancellationToken);
     }
 
     public async Task<AssignmentOverviewStats> GetOverviewStatsAsync(

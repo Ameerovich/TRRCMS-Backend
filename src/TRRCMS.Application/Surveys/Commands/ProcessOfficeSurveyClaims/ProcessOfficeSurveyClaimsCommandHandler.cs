@@ -57,7 +57,7 @@ public class ProcessOfficeSurveyClaimsCommandHandler : IRequestHandler<ProcessOf
             throw new ValidationException("Survey must have a property unit linked before processing.");
 
         var propertyUnit = await _unitOfWork.PropertyUnits.GetByIdAsync(survey.PropertyUnitId.Value, cancellationToken);
-        var households = (await _unitOfWork.Households.GetByPropertyUnitIdAsync(survey.PropertyUnitId.Value, cancellationToken)).ToList();
+        var households = await _unitOfWork.Households.GetForSurveyAsync(survey.Id, survey.PropertyUnitId.Value, cancellationToken);
 
         // Only fetch relations created within this survey
         var surveyRelations = (await _unitOfWork.PersonPropertyRelations.GetBySurveyIdWithEvidencesAsync(
@@ -68,12 +68,12 @@ public class ProcessOfficeSurveyClaimsCommandHandler : IRequestHandler<ProcessOf
             survey.PropertyUnitId.Value, cancellationToken)).ToList();
 
         // Get all evidence for the survey context (for the data summary)
-        var allEvidence = await _unitOfWork.Evidences.GetBySurveyContextAsync(survey.PropertyUnitId ?? Guid.Empty, evidenceType: null, personId: null, cancellationToken);
+        var allEvidence = await _unitOfWork.Evidences.GetBySurveyContextAsync(survey.Id, survey.PropertyUnitId.Value, evidenceType: null, personId: null, cancellationToken);
 
         var personCount = 0;
         foreach (var household in households)
         {
-            var persons = await _unitOfWork.Persons.GetByHouseholdIdAsync(household.Id, cancellationToken);
+            var persons = await _unitOfWork.Persons.GetRecordedInHouseholdAsync(household.Id, cancellationToken);
             personCount += persons.Count;
         }
 

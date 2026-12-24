@@ -229,6 +229,7 @@ public sealed class GetSyncAssignmentsQueryHandler
             UnitsForRevisit      = assignment.UnitsForRevisit,
 
             // Building identification
+            BuildingId           = building.Id,
             BuildingCode         = building.BuildingId,
             BuildingCodeDisplay  = codeDisplay,
 

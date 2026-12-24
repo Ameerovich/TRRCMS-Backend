@@ -16,9 +16,11 @@ public class ApplicationDbContext : DbContext
     // DbSets for entities
     public DbSet<Building> Buildings => Set<Building>();
     public DbSet<BuildingDocument> BuildingDocuments => Set<BuildingDocument>();
+    public DbSet<BuildingFormerCode> BuildingFormerCodes => Set<BuildingFormerCode>();
     public DbSet<PropertyUnit> PropertyUnits { get; set; }
     public DbSet<PersonPropertyRelation> PersonPropertyRelations => Set<PersonPropertyRelation>();
     public DbSet<Household> Households => Set<Household>();
+    public DbSet<HouseholdFormerMember> HouseholdFormerMembers => Set<HouseholdFormerMember>();
     public DbSet<Person> Persons => Set<Person>();
     public DbSet<Evidence> Evidences => Set<Evidence>();
     public DbSet<EvidenceRelation> EvidenceRelations => Set<EvidenceRelation>();

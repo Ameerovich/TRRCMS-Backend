@@ -84,7 +84,7 @@ public class RecordHistoryTests : IClassFixture<TestDatabase>
     {
         await using var scope = new AuditScope(userId: userId);
         var handler = new GetRecordHistoryQueryHandler(
-            new RecordHistoryReader(scope.Db), scope.CurrentUser, new AuditValueDisplayService(scope.Db));
+            new RecordHistoryReader(scope.Db), scope.CurrentUser, new AuditValueDisplayService(scope.Db), new ConflictDecisionReader(scope.Db));
         var page = await handler.Handle(
             new GetRecordHistoryQuery { RecordType = type, RecordId = id, IncludeRelated = related }, default);
         Assert.Equal(page.TotalCount, page.Items.Count);

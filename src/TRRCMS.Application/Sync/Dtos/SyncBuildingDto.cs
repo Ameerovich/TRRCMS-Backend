@@ -59,6 +59,12 @@ public sealed record SyncBuildingDto
     // ==================== BUILDING IDENTIFICATION ====================
 
     /// <summary>
+    /// Permanent id of the building. It never changes, unlike <see cref="BuildingCode"/>. The tablet must
+    /// keep it and send it back in the package (<c>buildings.server_building_id</c>).
+    /// </summary>
+    public Guid BuildingId { get; init; }
+
+    /// <summary>
     /// 17-digit building identifier code (رمز البناء).
     /// Storage format: <c>GGDDSSCCNCNNBBBBB</c> (no dashes).
     /// </summary>

@@ -58,9 +58,9 @@ public class GetRelationsForPropertyUnitInSurveyQueryHandler
             throw new ValidationException("Property unit does not belong to the survey's building");
         }
 
-        // Use WithEvidences variant so EvidenceCount is populated correctly
-        var relations = await _relationRepository.GetByPropertyUnitIdWithEvidencesAsync(
-            request.PropertyUnitId, cancellationToken);
+        // Only this survey's relations: the unit may have been surveyed before
+        var relations = await _relationRepository.GetForSurveyAsync(
+            survey.Id, request.PropertyUnitId, cancellationToken);
 
         var dtos = relations.Select(MapToDto).ToList();
         foreach (var dto in dtos)
@@ -79,6 +79,7 @@ public class GetRelationsForPropertyUnitInSurveyQueryHandler
             Id = r.Id,
             PersonId = r.PersonId,
             PropertyUnitId = r.PropertyUnitId,
+            SurveyId = r.SurveyId,
             RelationType = (int)r.RelationType,
             OccupancyType = r.OccupancyType.HasValue ? (int?)r.OccupancyType : null,
             HasEvidence = r.HasEvidence,

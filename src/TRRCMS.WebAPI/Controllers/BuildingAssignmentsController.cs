@@ -538,7 +538,7 @@ public class BuildingAssignmentsController : ControllerBase
         };
 
         var result = await _mediator.Send(query, cancellationToken);
-        return Ok(result);
+        return Ok(result.Items);
     }
 
     /// <summary>

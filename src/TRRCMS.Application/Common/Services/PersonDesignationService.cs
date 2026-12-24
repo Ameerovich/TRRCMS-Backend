@@ -42,11 +42,9 @@ public class PersonDesignationService : IPersonDesignationService
     {
         if (persons.Count == 0) return;
 
-        // No unit linked yet: nobody can hold a claim on "the survey's unit"
-        var claimants = survey.PropertyUnitId.HasValue
-            ? await _relationRepository.GetPersonIdsWithActiveRelationsAsync(
-                persons.Select(p => p.Id), survey.PropertyUnitId.Value, cancellationToken)
-            : new HashSet<Guid>();
+        var claimants = (await GetSurveyRelationsAsync(survey, cancellationToken))
+            .Select(r => r.PersonId)
+            .ToHashSet();
 
         foreach (var dto in persons)
         {
@@ -88,16 +86,19 @@ public class PersonDesignationService : IPersonDesignationService
         var person = await _personRepository.GetByIdAsync(survey.ContactPersonId.Value, cancellationToken);
         if (person == null) return null;
 
-        var relations = new List<PersonPropertyRelation>();
-        if (survey.PropertyUnitId.HasValue)
-        {
-            relations = (await _relationRepository.GetByPropertyUnitIdAsync(survey.PropertyUnitId.Value, cancellationToken))
-                .Where(r => r.PersonId == person.Id && r.IsActive && !r.IsDeleted)
-                .ToList();
-        }
+        var relations = (await GetSurveyRelationsAsync(survey, cancellationToken))
+            .Where(r => r.PersonId == person.Id)
+            .ToList();
 
         return ToDto(person, isContactPoint: true, relations);
     }
+
+    /// <summary>Active relations the survey recorded. None while no unit is linked to it.</summary>
+    private async Task<IEnumerable<PersonPropertyRelation>> GetSurveyRelationsAsync(Survey survey, CancellationToken cancellationToken) =>
+        survey.PropertyUnitId.HasValue
+            ? (await _relationRepository.GetForSurveyAsync(survey.Id, survey.PropertyUnitId.Value, cancellationToken))
+                .Where(r => r.IsActive)
+            : Enumerable.Empty<PersonPropertyRelation>();
 
     private static DesignatedPersonDto ToDto(Person person, bool isContactPoint, List<PersonPropertyRelation> relations)
     {

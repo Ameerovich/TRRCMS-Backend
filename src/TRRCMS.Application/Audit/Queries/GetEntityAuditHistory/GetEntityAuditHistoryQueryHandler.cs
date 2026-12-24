@@ -12,13 +12,16 @@ public class GetEntityAuditHistoryQueryHandler : IRequestHandler<GetEntityAuditH
     private readonly IAuditService _auditService;
     private readonly IMapper _mapper;
     private readonly IAuditValueDisplayService _valueDisplay;
+    private readonly IConflictDecisionReader _conflictDecisions;
 
     public GetEntityAuditHistoryQueryHandler(
-        IAuditService auditService, IMapper mapper, IAuditValueDisplayService valueDisplay)
+        IAuditService auditService, IMapper mapper, IAuditValueDisplayService valueDisplay,
+        IConflictDecisionReader conflictDecisions)
     {
         _auditService = auditService;
         _mapper = mapper;
         _valueDisplay = valueDisplay;
+        _conflictDecisions = conflictDecisions;
     }
 
     public async Task<List<AuditLogDetailDto>> Handle(GetEntityAuditHistoryQuery request, CancellationToken cancellationToken)
@@ -32,8 +35,12 @@ public class GetEntityAuditHistoryQueryHandler : IRequestHandler<GetEntityAuditH
             cancellationToken: cancellationToken);
 
         var dtos = _mapper.Map<List<AuditLogDetailDto>>(logs);
+        var decisions = await _conflictDecisions.GetForEntriesAsync(logs, cancellationToken);
         foreach (var dto in dtos)
+        {
             dto.Changes = AuditChangeBuilder.Build(dto.OldValues, dto.NewValues);
+            dto.ConflictDecision = decisions.GetValueOrDefault(dto.Id);
+        }
         await _valueDisplay.FillAsync(dtos.SelectMany(d => d.Changes.Select(c => (d.EntityType, c))), cancellationToken);
 
         return dtos;

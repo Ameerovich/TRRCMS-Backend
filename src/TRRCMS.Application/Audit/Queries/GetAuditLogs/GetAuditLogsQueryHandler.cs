@@ -15,13 +15,16 @@ public class GetAuditLogsQueryHandler : IRequestHandler<GetAuditLogsQuery, Paged
     private readonly IAuditService _auditService;
     private readonly IMapper _mapper;
     private readonly IAuditValueDisplayService _valueDisplay;
+    private readonly IConflictDecisionReader _conflictDecisions;
 
     public GetAuditLogsQueryHandler(
-        IAuditService auditService, IMapper mapper, IAuditValueDisplayService valueDisplay)
+        IAuditService auditService, IMapper mapper, IAuditValueDisplayService valueDisplay,
+        IConflictDecisionReader conflictDecisions)
     {
         _auditService = auditService;
         _mapper = mapper;
         _valueDisplay = valueDisplay;
+        _conflictDecisions = conflictDecisions;
     }
 
     public async Task<PagedResult<AuditLogDetailDto>> Handle(GetAuditLogsQuery request, CancellationToken cancellationToken)
@@ -51,8 +54,12 @@ public class GetAuditLogsQueryHandler : IRequestHandler<GetAuditLogsQuery, Paged
             cancellationToken: cancellationToken);
 
         var dtos = _mapper.Map<List<AuditLogDetailDto>>(items);
+        var decisions = await _conflictDecisions.GetForEntriesAsync(items, cancellationToken);
         foreach (var dto in dtos)
+        {
             dto.Changes = AuditChangeBuilder.Build(dto.OldValues, dto.NewValues);
+            dto.ConflictDecision = decisions.GetValueOrDefault(dto.Id);
+        }
         await _valueDisplay.FillAsync(dtos.SelectMany(d => d.Changes.Select(c => (d.EntityType, c))), cancellationToken);
 
         // Bypass PaginatedList.Create here: it clamps to MaxPageSize=100, but the

@@ -43,6 +43,11 @@ public class StagingPersonPropertyRelation : BaseStagingEntity
     /// <summary>Whether evidence documents are attached to this relation.</summary>
     public bool HasEvidence { get; private set; }
 
+    /// <summary>
+    /// Survey (package id) this record was collected in: optional survey_id column, schema 1.10.
+    /// </summary>
+    public Guid? OriginalSurveyId { get; private set; }
+
     /// <summary>Whether this relation is currently active.</summary>
     public bool IsActive { get; private set; }
     /// <summary>EF Core constructor.</summary>
@@ -65,12 +70,14 @@ public class StagingPersonPropertyRelation : BaseStagingEntity
         string? notes = null,
         OccupancyType? occupancyType = null,
         bool hasEvidence = false,
-        bool isActive = true)
+        bool isActive = true,
+        Guid? originalSurveyId = null)
     {
         var entity = new StagingPersonPropertyRelation
         {
             OriginalPersonId = originalPersonId,
             OriginalPropertyUnitId = originalPropertyUnitId,
+            OriginalSurveyId = originalSurveyId,
             RelationType = relationType,
             OwnershipShare = ownershipShare,
             ContractDetails = contractDetails,

@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Logging;
+using TRRCMS.Application.Common.Files;
 using TRRCMS.Application.Common.Interfaces;
 using TRRCMS.Application.Common.Mappings;
 using TRRCMS.Domain.Entities;
@@ -210,7 +211,9 @@ public class StagingService : IStagingService
                 districtName: GetNullableString(reader, "district_name"),
                 subDistrictName: GetNullableString(reader, "sub_district_name"),
                 communityName: GetNullableString(reader, "community_name"),
-                neighborhoodName: GetNullableString(reader, "neighborhood_name"));
+                neighborhoodName: GetNullableString(reader, "neighborhood_name"),
+                serverBuildingId: GetNullableGuid(reader, "server_building_id"),
+                assignmentId: GetNullableGuid(reader, "assignment_id"));
 
             entities.Add(entity);
         }
@@ -241,6 +244,7 @@ public class StagingService : IStagingService
         {
             var originalId = GetGuid(reader, "id");
             var originalFileName = GetString(reader, "original_file_name");
+            var mimeType = _fileStorageService.GetMimeType(originalFileName);
             var fileSizeBytes = GetLong(reader, "file_size_bytes", 0);
 
             // Try to extract the attachment blob if available
@@ -250,11 +254,11 @@ public class StagingService : IStagingService
             // Check if attachment blob is embedded in the SQLite (keyed by building_document_id)
             if (await HasBuildingDocumentBlobAsync(connection, originalId, ct))
             {
-                var savedPath = await ExtractBuildingDocumentAsync(
+                var saved = await ExtractBuildingDocumentAsync(
                     connection, originalId, originalFileName, packageId, ct);
-                if (savedPath != null)
+                if (saved != null)
                 {
-                    filePath = savedPath;
+                    (filePath, originalFileName, mimeType) = saved.Value;
                     fileCount++;
                     fileBytes += fileSizeBytes;
                 }
@@ -275,7 +279,7 @@ public class StagingService : IStagingService
                 originalFileName: originalFileName,
                 filePath: filePath,
                 fileSizeBytes: fileSizeBytes,
-                mimeType: _fileStorageService.GetMimeType(originalFileName),
+                mimeType: mimeType,
                 description: GetNullableString(reader, "description"),
                 fileHash: fileHash,
                 notes: GetNullableString(reader, "notes"));
@@ -403,7 +407,8 @@ public class StagingService : IStagingService
                 occupancyStartDate: GetNullableDateTime(reader, "occupancy_start_date"),
                 notes: GetNullableString(reader, "notes"),
                 isEmptyProperty: GetBool(reader, "is_empty_property", false),
-                emptyPropertyJustification: GetNullableString(reader, "empty_property_justification")?.Trim());
+                emptyPropertyJustification: GetNullableString(reader, "empty_property_justification")?.Trim(),
+                originalSurveyId: GetNullableGuid(reader, "survey_id"));
 
             entities.Add(entity);
         }
@@ -463,7 +468,8 @@ public class StagingService : IStagingService
                     string.IsNullOrWhiteSpace(explicitDetails) ? claimHint?.ClaimDescription : explicitDetails, 2000),
                 notes: GetNullableString(reader, "notes"),
                 occupancyType: GetNullableEnum<OccupancyType>(reader, "occupancy_type", "occupancy_type"),
-                hasEvidence: GetBool(reader, "has_evidence", false));
+                hasEvidence: GetBool(reader, "has_evidence", false),
+                originalSurveyId: GetNullableGuid(reader, "survey_id"));
 
             entities.Add(entity);
         }
@@ -653,6 +659,7 @@ public class StagingService : IStagingService
         {
             var originalId = GetGuid(reader, "id");
             var originalFileName = GetString(reader, "original_file_name");
+            var mimeType = _fileStorageService.GetMimeType(originalFileName);
             var fileSizeBytes = GetLong(reader, "file_size_bytes", 0);
 
             // Try to extract the attachment blob if available
@@ -664,6 +671,7 @@ public class StagingService : IStagingService
                 try
                 {
                     using var stream = new MemoryStream(blobData);
+                    (originalFileName, mimeType) = FileTypes.Describe(originalFileName, null, originalId, stream);
                     var savedPath = await _fileStorageService.SaveFileAsync(
                         stream, originalFileName, "import-attachments", packageId, ct);
                     if (savedPath != null)
@@ -696,7 +704,7 @@ public class StagingService : IStagingService
                 originalFileName: originalFileName,
                 filePath: filePath,
                 fileSizeBytes: fileSizeBytes,
-                mimeType: _fileStorageService.GetMimeType(originalFileName),
+                mimeType: mimeType,
                 originalPersonId: GetNullableGuid(reader, "person_id"),
                 originalPersonPropertyRelationId: GetNullableGuid(reader, "person_property_relation_id"),
                 originalClaimId: GetNullableGuid(reader, "claim_id"),
@@ -777,6 +785,7 @@ public class StagingService : IStagingService
         {
             var originalId = GetGuid(reader, "id");
             var originalFileName = GetString(reader, "original_file_name");
+            var mimeType = _fileStorageService.GetMimeType(originalFileName);
             var fileSizeBytes = GetLong(reader, "file_size_bytes", 0);
 
             string filePath = GetString(reader, "file_path", "");
@@ -785,11 +794,11 @@ public class StagingService : IStagingService
             // Extract blob from attachments table if available
             if (await HasIdentificationDocumentBlobAsync(connection, originalId, ct))
             {
-                var savedPath = await ExtractIdentificationDocumentBlobAsync(
+                var saved = await ExtractIdentificationDocumentBlobAsync(
                     connection, originalId, originalFileName, packageId, ct);
-                if (savedPath != null)
+                if (saved != null)
                 {
-                    filePath = savedPath;
+                    (filePath, originalFileName, mimeType) = saved.Value;
                     fileCount++;
                     totalBytes += fileSizeBytes;
                 }
@@ -804,7 +813,7 @@ public class StagingService : IStagingService
                 originalFileName: originalFileName,
                 filePath: filePath,
                 fileSizeBytes: fileSizeBytes,
-                mimeType: _fileStorageService.GetMimeType(originalFileName),
+                mimeType: mimeType,
                 fileHash: fileHash,
                 documentIssuedDate: GetNullableDateTime(reader, "document_issued_date"),
                 documentExpiryDate: GetNullableDateTime(reader, "document_expiry_date"),
@@ -841,7 +850,7 @@ public class StagingService : IStagingService
         return Convert.ToInt32(await checkCmd.ExecuteScalarAsync(ct)) > 0;
     }
 
-    private async Task<string?> ExtractIdentificationDocumentBlobAsync(
+    private async Task<(string Path, string FileName, string MimeType)?> ExtractIdentificationDocumentBlobAsync(
         SqliteConnection connection, Guid identificationDocumentId, string originalFileName, Guid packageId, CancellationToken ct)
     {
         try
@@ -854,10 +863,11 @@ public class StagingService : IStagingService
             if (blob == null || blob.Length == 0) return null;
 
             using var stream = new MemoryStream(blob);
+            var (fileName, mimeType) = FileTypes.Describe(originalFileName, null, identificationDocumentId, stream);
             var savedPath = await _fileStorageService.SaveFileAsync(
-                stream, originalFileName, "import-attachments", packageId, ct);
+                stream, fileName, "import-attachments", packageId, ct);
 
-            return savedPath;
+            return (savedPath, fileName, mimeType);
         }
         catch (Exception ex)
         {
@@ -924,8 +934,8 @@ public class StagingService : IStagingService
         return count > 0;
     }
 
-    private async Task<string?> ExtractBuildingDocumentAsync(
-        SqliteConnection connection, Guid buildingDocumentId, string fileName,
+    private async Task<(string Path, string FileName, string MimeType)?> ExtractBuildingDocumentAsync(
+        SqliteConnection connection, Guid buildingDocumentId, string originalFileName,
         Guid packageId, CancellationToken ct)
     {
         try
@@ -938,10 +948,11 @@ public class StagingService : IStagingService
             if (blob == null || blob.Length == 0) return null;
 
             using var stream = new MemoryStream(blob);
+            var (fileName, mimeType) = FileTypes.Describe(originalFileName, null, buildingDocumentId, stream);
             var savedPath = await _fileStorageService.SaveFileAsync(
                 stream, fileName, "building-documents", packageId, ct);
 
-            return savedPath;
+            return (savedPath, fileName, mimeType);
         }
         catch (Exception ex)
         {

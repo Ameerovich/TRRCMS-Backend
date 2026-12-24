@@ -126,6 +126,12 @@ public class StagingBuildingConfiguration : IEntityTypeConfiguration<StagingBuil
         builder.Property(b => b.Notes)
             .HasMaxLength(2000);
 
+        builder.Property(b => b.ServerBuildingId)
+            .HasComment("Permanent building id sent back by the tablet — not a FK, checked by the building resolver");
+
+        builder.Property(b => b.AssignmentId)
+            .HasComment("Assignment the building was downloaded with — not a FK, checked by the building resolver");
+
         builder.Property(b => b.RowVersion)
             .IsRowVersion();
 
@@ -146,6 +152,10 @@ public class StagingBuildingConfiguration : IEntityTypeConfiguration<StagingBuil
         builder.HasIndex(b => new { b.ImportPackageId, b.OriginalEntityId })
             .IsUnique()
             .HasDatabaseName("IX_StagingBuildings_ImportPackageId_OriginalEntityId");
+
+        // Same tablet building across packages (links re-imports to the building committed earlier)
+        builder.HasIndex(b => b.OriginalEntityId)
+            .HasDatabaseName("IX_StagingBuildings_OriginalEntityId");
 
         // BuildingId for duplicate detection against production data
         builder.HasIndex(b => b.BuildingId)

@@ -24,15 +24,18 @@ public class GetRecordHistoryQueryHandler : IRequestHandler<GetRecordHistoryQuer
     private readonly IRecordHistoryReader _historyReader;
     private readonly ICurrentUserService _currentUserService;
     private readonly IAuditValueDisplayService _valueDisplay;
+    private readonly IConflictDecisionReader _conflictDecisions;
 
     public GetRecordHistoryQueryHandler(
         IRecordHistoryReader historyReader,
         ICurrentUserService currentUserService,
-        IAuditValueDisplayService valueDisplay)
+        IAuditValueDisplayService valueDisplay,
+        IConflictDecisionReader conflictDecisions)
     {
         _historyReader = historyReader;
         _currentUserService = currentUserService;
         _valueDisplay = valueDisplay;
+        _conflictDecisions = conflictDecisions;
     }
 
     public async Task<PagedResult<RecordHistoryEntryDto>> Handle(
@@ -53,7 +56,11 @@ public class GetRecordHistoryQueryHandler : IRequestHandler<GetRecordHistoryQuer
 
         var (logs, totalCount) = await _historyReader.ReadAsync(query, ownWorkOnly, cancellationToken);
 
+        var decisions = await _conflictDecisions.GetForEntriesAsync(logs, cancellationToken);
         var entries = logs.Select(log => ToDto(log, query)).ToList();
+        foreach (var entry in entries)
+            entry.ConflictDecision = decisions.GetValueOrDefault(entry.Id);
+
         await _valueDisplay.FillAsync(
             entries.SelectMany(e => e.Changes.Select(c => ((string?)e.EntityType, c))), cancellationToken);
 

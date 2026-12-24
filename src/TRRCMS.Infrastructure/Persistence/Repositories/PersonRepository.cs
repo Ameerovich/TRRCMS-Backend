@@ -78,6 +78,53 @@ namespace TRRCMS.Infrastructure.Persistence.Repositories
                 .ToListAsync(cancellationToken);
         }
 
+        public async Task<List<Person>> GetRecordedInHouseholdAsync(Guid householdId, CancellationToken cancellationToken = default)
+        {
+            return await _context.Persons
+                .Where(p => p.HouseholdId == householdId
+                    || _context.HouseholdFormerMembers.Any(m => m.HouseholdId == householdId && m.PersonId == p.Id))
+                .OrderBy(p => p.CreatedAtUtc)
+                .ToListAsync(cancellationToken);
+        }
+
+        public async Task KeepFormerMemberAsync(Guid householdId, Guid personId, CancellationToken cancellationToken = default)
+        {
+            if (!await _context.HouseholdFormerMembers.AnyAsync(
+                    m => m.HouseholdId == householdId && m.PersonId == personId, cancellationToken))
+                _context.HouseholdFormerMembers.Add(HouseholdFormerMember.Create(householdId, personId));
+        }
+
+        public async Task MoveHouseholdMembershipsAsync(Person discarded, Person master, CancellationToken cancellationToken = default)
+        {
+            var memberships = await _context.HouseholdFormerMembers
+                .Where(m => m.PersonId == discarded.Id || m.PersonId == master.Id)
+                .ToListAsync(cancellationToken);
+            var masterHouseholds = memberships.Where(m => m.PersonId == master.Id).Select(m => m.HouseholdId).ToHashSet();
+            if (master.HouseholdId is { } current)
+                masterHouseholds.Add(current);
+
+            foreach (var membership in memberships.Where(m => m.PersonId == discarded.Id))
+            {
+                if (masterHouseholds.Add(membership.HouseholdId))
+                    membership.RePointTo(master.Id);
+                else
+                    _context.HouseholdFormerMembers.Remove(membership);
+            }
+
+            if (discarded.HouseholdId is { } household && masterHouseholds.Add(household))
+                _context.HouseholdFormerMembers.Add(HouseholdFormerMember.Create(household, master.Id));
+        }
+
+        public async Task<bool> IsUsedOutsideSurveyAsync(Guid personId, Guid surveyId, CancellationToken cancellationToken = default)
+        {
+            return await _context.Claims.AnyAsync(c => c.PrimaryClaimantId == personId, cancellationToken)
+                || await _context.Surveys.AnyAsync(s => s.ContactPersonId == personId && s.Id != surveyId, cancellationToken)
+                || await (from member in _context.HouseholdFormerMembers
+                          join household in _context.Households on member.HouseholdId equals household.Id
+                          where member.PersonId == personId && household.SurveyId != surveyId
+                          select member).AnyAsync(cancellationToken);
+        }
+
         public async Task<List<Person>> SearchByNameAsync(
             string? firstName,
             string? fatherName,

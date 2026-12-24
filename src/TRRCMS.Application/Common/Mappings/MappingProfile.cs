@@ -4,6 +4,7 @@ using TRRCMS.Application.Audit;
 using TRRCMS.Application.Audit.Dtos;
 using TRRCMS.Application.Buildings.Dtos;
 using TRRCMS.Application.Common;
+using TRRCMS.Application.Common.Files;
 using TRRCMS.Application.Evidences.Dtos;
 using TRRCMS.Application.Households.Dtos;
 using TRRCMS.Application.Import.Dtos;
@@ -38,7 +39,8 @@ public class MappingProfile : Profile
            .ForMember(dest => dest.NeighborhoodPCode, opt => opt.MapFrom(src => OchaPCodeConverter.ToNeighborhoodPCode(src.NeighborhoodCode)));
 
         // BuildingDocument mappings
-        CreateMap<BuildingDocument, BuildingDocumentDto>();
+        CreateMap<BuildingDocument, BuildingDocumentDto>()
+            .ForMember(dest => dest.MimeType, opt => opt.MapFrom(src => FileTypes.EffectiveMime(src.MimeType, src.OriginalFileName)));
 
         // PropertyUnit mapping
 
@@ -191,6 +193,7 @@ public class MappingProfile : Profile
 
         // Evidence mappings
         CreateMap<Evidence, EvidenceDto>()
+            .ForMember(dest => dest.MimeType, opt => opt.MapFrom(src => FileTypes.EffectiveMime(src.MimeType, src.OriginalFileName)))
             .ForMember(dest => dest.EvidenceType, opt => opt.MapFrom(src => (int)src.EvidenceType))
             .ForMember(dest => dest.IsExpired, opt => opt.MapFrom(src => src.IsExpired()))
             .ForMember(dest => dest.EvidenceRelations, opt => opt.MapFrom(src => src.EvidenceRelations));
@@ -200,6 +203,7 @@ public class MappingProfile : Profile
 
         // IdentificationDocument mappings
         CreateMap<IdentificationDocument, TRRCMS.Application.IdentificationDocuments.Dtos.IdentificationDocumentDto>()
+            .ForMember(dest => dest.MimeType, opt => opt.MapFrom(src => FileTypes.EffectiveMime(src.MimeType, src.OriginalFileName)))
             .ForMember(dest => dest.DocumentType, opt => opt.MapFrom(src => src.DocumentType.HasValue ? (int?)src.DocumentType.Value : null))
             .ForMember(dest => dest.IsExpired, opt => opt.MapFrom(src => src.IsExpired()));
 

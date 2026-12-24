@@ -26,7 +26,7 @@ public class GetPersonsByHouseholdQueryHandler : IRequestHandler<GetPersonsByHou
 
     public async Task<List<PersonDto>> Handle(GetPersonsByHouseholdQuery request, CancellationToken cancellationToken)
     {
-        var persons = await _personRepository.GetByHouseholdIdAsync(request.HouseholdId, cancellationToken);
+        var persons = await _personRepository.GetRecordedInHouseholdAsync(request.HouseholdId, cancellationToken);
         var dtos = _mapper.Map<List<PersonDto>>(persons);
         await _designationService.ApplyAsync(dtos, cancellationToken);
         return dtos;

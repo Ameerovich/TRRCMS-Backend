@@ -69,6 +69,13 @@ public class CommitReportDto
     /// <summary>List of errors encountered during commit (if any).</summary>
     public List<CommitErrorDto> Errors { get; set; } = new();
 
+    // ==================== BUILDINGS CHANGED IN THE SYSTEM ====================
+
+    /// <summary>
+    /// Package buildings that were linked to a building edited in the system after the tablet downloaded it.
+    /// </summary>
+    public List<BuildingUpdateNoticeDto> BuildingUpdates { get; set; } = new();
+
     /// <summary>True if commit completed without errors and at least one record was committed.</summary>
     public bool IsFullySuccessful => Errors.Count == 0 && TotalRecordsFailed == 0 && TotalRecordsCommitted > 0;
 }

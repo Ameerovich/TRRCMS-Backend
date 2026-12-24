@@ -20,6 +20,7 @@ public class GetStagingSummaryQueryHandler : IRequestHandler<GetStagingSummaryQu
     private readonly IStagingRepository<StagingEvidence> _evidenceRepo;
     private readonly IStagingRepository<StagingClaim> _claimRepo;
     private readonly IStagingRepository<StagingSurvey> _surveyRepo;
+    private readonly IPackageBuildingResolver _buildingResolver;
     private readonly ILogger<GetStagingSummaryQueryHandler> _logger;
 
     public GetStagingSummaryQueryHandler(
@@ -32,6 +33,7 @@ public class GetStagingSummaryQueryHandler : IRequestHandler<GetStagingSummaryQu
         IStagingRepository<StagingEvidence> evidenceRepo,
         IStagingRepository<StagingClaim> claimRepo,
         IStagingRepository<StagingSurvey> surveyRepo,
+        IPackageBuildingResolver buildingResolver,
         ILogger<GetStagingSummaryQueryHandler> logger)
     {
         _packageRepository = packageRepository;
@@ -43,6 +45,7 @@ public class GetStagingSummaryQueryHandler : IRequestHandler<GetStagingSummaryQu
         _evidenceRepo = evidenceRepo;
         _claimRepo = claimRepo;
         _surveyRepo = surveyRepo;
+        _buildingResolver = buildingResolver;
         _logger = logger;
     }
 
@@ -59,7 +62,8 @@ public class GetStagingSummaryQueryHandler : IRequestHandler<GetStagingSummaryQu
             ImportPackageId = package.Id,
             PackageNumber = package.PackageNumber,
             Status = (int)package.Status,
-            StatusName = package.Status.ToString()
+            StatusName = package.Status.ToString(),
+            BuildingUpdates = await _buildingResolver.GetNoticesAsync(package.Id, cancellationToken)
         };
 
         // Build per-entity-type summaries

@@ -442,8 +442,10 @@ public class PropertyMergeService : IMergeService
             .GetByPropertyUnitIdAsync(discardedUnitId, ct)).ToList();
         foreach (var relation in relations)
         {
-            var existing = await _relationRepository
-                .GetByPersonAndPropertyUnitAsync(relation.PersonId, masterUnitId, ct);
+            // Only a relation of the same survey competes; another survey keeps its own claimant
+            var existing = (await _relationRepository
+                .GetAllByPersonAndPropertyUnitAsync(relation.PersonId, masterUnitId, ct))
+                .FirstOrDefault(r => relation.SurveyId is null || r.SurveyId == relation.SurveyId);
             if (existing is null)
             {
                 // No competing relation for this person on the master unit — re-point in place.

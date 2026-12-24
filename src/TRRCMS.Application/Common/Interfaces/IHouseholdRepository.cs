@@ -23,6 +23,11 @@ public interface IHouseholdRepository
     Task<IEnumerable<Household>> GetByPropertyUnitIdAsync(Guid propertyUnitId, CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Households recorded by a survey on a unit. Leaves out those of other surveys on the same unit.
+    /// </summary>
+    Task<List<Household>> GetForSurveyAsync(Guid surveyId, Guid propertyUnitId, CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Check if household exists
     /// </summary>
     Task<bool> ExistsAsync(Guid id, CancellationToken cancellationToken = default);

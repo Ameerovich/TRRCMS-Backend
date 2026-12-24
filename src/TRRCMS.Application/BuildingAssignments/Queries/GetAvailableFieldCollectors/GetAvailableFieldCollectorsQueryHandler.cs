@@ -1,6 +1,7 @@
 using MediatR;
 using TRRCMS.Application.BuildingAssignments.Dtos;
 using TRRCMS.Application.Common.Interfaces;
+using TRRCMS.Application.Common.Models;
 using TRRCMS.Domain.Enums;
 
 namespace TRRCMS.Application.BuildingAssignments.Queries.GetAvailableFieldCollectors;
@@ -9,7 +10,7 @@ namespace TRRCMS.Application.BuildingAssignments.Queries.GetAvailableFieldCollec
 /// Handler for GetAvailableFieldCollectorsQuery.
 /// </summary>
 public class GetAvailableFieldCollectorsQueryHandler 
-    : IRequestHandler<GetAvailableFieldCollectorsQuery, List<AvailableFieldCollectorDto>>
+    : IRequestHandler<GetAvailableFieldCollectorsQuery, PagedResult<AvailableFieldCollectorDto>>
 {
     private readonly IUnitOfWork _unitOfWork;
 
@@ -18,7 +19,7 @@ public class GetAvailableFieldCollectorsQueryHandler
         _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
     }
 
-    public async Task<List<AvailableFieldCollectorDto>> Handle(
+    public async Task<PagedResult<AvailableFieldCollectorDto>> Handle(
         GetAvailableFieldCollectorsQuery request, 
         CancellationToken cancellationToken)
     {
@@ -47,7 +48,6 @@ public class GetAvailableFieldCollectorsQueryHandler
         // Filter by search term (name or device ID)
         if (!string.IsNullOrWhiteSpace(request.SearchTerm))
         {
-            var searchLower = request.SearchTerm.ToLowerInvariant();
             filtered = filtered.Where(u =>
                 u.FullNameArabic.Contains(request.SearchTerm, StringComparison.OrdinalIgnoreCase) ||
                 (u.FullNameEnglish?.Contains(request.SearchTerm, StringComparison.OrdinalIgnoreCase) ?? false) ||
@@ -68,17 +68,12 @@ public class GetAvailableFieldCollectorsQueryHandler
             }
         }
 
-        var fieldCollectorsList = filtered.ToList();
+        var workloads = await _unitOfWork.BuildingAssignments.GetFieldCollectorWorkloadsAsync(cancellationToken);
 
-        // Get workload for each collector
-        var result = new List<AvailableFieldCollectorDto>();
-
-        foreach (var collector in fieldCollectorsList)
+        var collectors = filtered.Select(collector =>
         {
-            var stats = await _unitOfWork.BuildingAssignments.GetFieldCollectorStatsAsync(
-                collector.Id, cancellationToken);
-
-            result.Add(new AvailableFieldCollectorDto
+            var workload = workloads.GetValueOrDefault(collector.Id);
+            return new AvailableFieldCollectorDto
             {
                 Id = collector.Id,
                 Username = collector.Username,
@@ -87,22 +82,27 @@ public class GetAvailableFieldCollectorsQueryHandler
                 AssignedTabletId = collector.AssignedTabletId,
                 TeamName = collector.TeamName,
                 IsAvailable = collector.IsAvailable,
-                ActiveAssignments = stats.ActiveAssignments,
-                PendingTransferCount = stats.PendingTransfer,
-                TotalPropertyUnitsAssigned = stats.TotalPropertyUnits
-            });
-        }
+                ActiveAssignments = workload?.ActiveAssignments ?? 0,
+                PendingTransferCount = workload?.PendingTransfer ?? 0,
+                TotalPropertyUnitsAssigned = workload?.TotalPropertyUnits ?? 0
+            };
+        });
 
-        // Sort by workload
-        if (request.SortByWorkloadAscending)
-        {
-            result = result.OrderBy(c => c.ActiveAssignments).ToList();
-        }
-        else
-        {
-            result = result.OrderByDescending(c => c.ActiveAssignments).ToList();
-        }
+        // Many collectors share the same workload: name and id keep the pages stable
+        var sorted = (request.SortByWorkloadAscending
+                ? collectors.OrderBy(c => c.ActiveAssignments)
+                : collectors.OrderByDescending(c => c.ActiveAssignments))
+            .ThenBy(c => c.FullNameArabic, StringComparer.Ordinal)
+            .ThenBy(c => c.Id)
+            .ToList();
 
-        return result;
+        if (request.PageSize is null)
+            return new PagedResult<AvailableFieldCollectorDto>(sorted, sorted.Count, 1, Math.Max(sorted.Count, 1));
+
+        var pageSize = PagedQuery.ClampPageSize(request.PageSize.Value);
+        var pageNumber = PagedQuery.ClampPageNumber(request.PageNumber ?? 1);
+        var page = sorted.Skip((pageNumber - 1) * pageSize).Take(pageSize).ToList();
+
+        return new PagedResult<AvailableFieldCollectorDto>(page, sorted.Count, pageNumber, pageSize);
     }
 }

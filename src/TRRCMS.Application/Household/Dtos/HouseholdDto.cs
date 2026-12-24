@@ -13,6 +13,9 @@ public class HouseholdDto
     /// <summary>Parent property unit ID</summary>
     public Guid PropertyUnitId { get; set; }
 
+    /// <summary>Survey that recorded this household; null when created outside a survey.</summary>
+    public Guid? SurveyId { get; set; }
+
     /// <summary>Property unit identifier (for display)</summary>
     public string? PropertyUnitIdentifier { get; set; }
 

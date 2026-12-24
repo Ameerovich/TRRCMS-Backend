@@ -107,6 +107,7 @@ public class PersonMergeService : IMergeService
                     masterProd.Id, discardedProd.Id, cancellationToken);
                 refsUpdated = counts.Relations + counts.Claims + counts.Evidence
                     + counts.IdDocuments + counts.Surveys;
+                await _personRepository.MoveHouseholdMembershipsAsync(discardedProd, masterProd, cancellationToken);
                 discardedProd.MarkAsDeleted(masterProd.Id);
                 await _personRepository.UpdateAsync(discardedProd, cancellationToken);
                 await _personRepository.UpdateAsync(masterProd, cancellationToken);
@@ -441,8 +442,10 @@ public class PersonMergeService : IMergeService
             .GetByPersonIdAsync(discardedPersonId, ct)).ToList();
         foreach (var relation in relations)
         {
-            var existing = await _relationRepository
-                .GetByPersonAndPropertyUnitAsync(masterPersonId, relation.PropertyUnitId, ct);
+            // Only a relation of the same survey competes; another survey keeps its own claimant
+            var existing = (await _relationRepository
+                .GetAllByPersonAndPropertyUnitAsync(masterPersonId, relation.PropertyUnitId, ct))
+                .FirstOrDefault(r => relation.SurveyId is null || r.SurveyId == relation.SurveyId);
             if (existing is null)
             {
                 // No competing relation on the master for this property unit — re-point in place.
