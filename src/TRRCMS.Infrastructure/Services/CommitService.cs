@@ -9,6 +9,7 @@ using TRRCMS.Application.Import.Models;
 using TRRCMS.Domain.Entities;
 using TRRCMS.Domain.Entities.Staging;
 using TRRCMS.Domain.Enums;
+using TRRCMS.Infrastructure.Auditing;
 
 namespace TRRCMS.Infrastructure.Services;
 
@@ -56,6 +57,7 @@ public class CommitService : ICommitService
     private readonly IImportService _importService;
     private readonly IFileStorageService _fileStorageService;
     private readonly IGeometryConverter _geometryConverter;
+    private readonly AuditRequestContext _auditContext;
     private readonly ImportPipelineSettings _settings;
     private readonly ILogger<CommitService> _logger;
 
@@ -100,6 +102,7 @@ public class CommitService : ICommitService
         IImportService importService,
         IFileStorageService fileStorageService,
         IGeometryConverter geometryConverter,
+        AuditRequestContext auditContext,
         IOptions<ImportPipelineSettings> settings,
         ILogger<CommitService> logger)
     {
@@ -122,6 +125,7 @@ public class CommitService : ICommitService
         _importService = importService;
         _fileStorageService = fileStorageService;
         _geometryConverter = geometryConverter;
+        _auditContext = auditContext;
         _settings = settings.Value;
         _logger = logger;
     }
@@ -149,6 +153,7 @@ public class CommitService : ICommitService
             ?? throw new InvalidOperationException($"Package {importPackageId} not found.");
 
         report.PackageNumber = package.PackageNumber;
+        _auditContext.SetCause(AuditCause.PackageImport, package.PackageNumber);
 
         // Pre-populate ID map from already-committed staging records (for re-commit scenarios).
         // When a partial commit succeeded, some staging entities already have CommittedEntityId set.

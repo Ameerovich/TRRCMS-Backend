@@ -2,9 +2,8 @@ namespace TRRCMS.Application.Audit.Dtos;
 
 /// <summary>
 /// Structured representation of a single field change inside an audit entry.
-/// Derived from <c>OldValues</c>/<c>NewValues</c> JSON snapshots and (when available)
-/// the <c>ChangedFields</c> hint. Display labels (e.g. Arabic field names) are the
-/// frontend's responsibility — backend only ships raw field identifiers and values.
+/// Derived from the <c>OldValues</c>/<c>NewValues</c> JSON snapshots. Arabic field names are the frontend's responsibility;
+/// readable values are supplied here because only the backend can resolve them.
 /// </summary>
 public class AuditChangeDto
 {
@@ -16,6 +15,16 @@ public class AuditChangeDto
 
     /// <summary>New value as a JSON token.</summary>
     public object? NewValue { get; set; }
+
+    /// <summary>
+    /// Readable form of <see cref="OldValue"/> when the raw value is a code or a reference:
+    /// the Arabic vocabulary label ("مالك" for "Owner"), or the person's name, unit identifier,
+    /// claim number… for a record id. Null when the raw value is already readable.
+    /// </summary>
+    public string? OldDisplay { get; set; }
+
+    /// <summary>Readable form of <see cref="NewValue"/>. See <see cref="OldDisplay"/>.</summary>
+    public string? NewDisplay { get; set; }
 
     /// <summary>
     /// Coarse type hint inferred from the JSON token: "string", "number", "boolean",

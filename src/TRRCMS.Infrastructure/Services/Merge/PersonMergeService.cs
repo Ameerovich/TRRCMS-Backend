@@ -3,6 +3,8 @@ using TRRCMS.Application.Common.Interfaces;
 using TRRCMS.Application.Conflicts.Dtos;
 using TRRCMS.Domain.Entities;
 using TRRCMS.Domain.Entities.Staging;
+using TRRCMS.Domain.Enums;
+using TRRCMS.Infrastructure.Auditing;
 
 namespace TRRCMS.Infrastructure.Services.Merge;
 
@@ -33,6 +35,7 @@ public class PersonMergeService : IMergeService
     private readonly IEvidenceRelationRepository _evidenceRelationRepository;
     private readonly ISurveyRepository _surveyRepository;
     private readonly IStagingRepository<StagingPerson> _stagingPersonRepo;
+    private readonly AuditRequestContext _auditContext;
 
     public PersonMergeService(
         IPersonRepository personRepository,
@@ -42,7 +45,8 @@ public class PersonMergeService : IMergeService
         IIdentificationDocumentRepository idDocRepository,
         IEvidenceRelationRepository evidenceRelationRepository,
         ISurveyRepository surveyRepository,
-        IStagingRepository<StagingPerson> stagingPersonRepo)
+        IStagingRepository<StagingPerson> stagingPersonRepo,
+        AuditRequestContext auditContext)
     {
         _personRepository = personRepository
             ?? throw new ArgumentNullException(nameof(personRepository));
@@ -60,6 +64,8 @@ public class PersonMergeService : IMergeService
             ?? throw new ArgumentNullException(nameof(surveyRepository));
         _stagingPersonRepo = stagingPersonRepo
             ?? throw new ArgumentNullException(nameof(stagingPersonRepo));
+        _auditContext = auditContext
+            ?? throw new ArgumentNullException(nameof(auditContext));
     }
 
     /// <inheritdoc />
@@ -77,6 +83,8 @@ public class PersonMergeService : IMergeService
             MasterEntityId = masterEntityId,
             DiscardedEntityId = discardedEntityId
         };
+
+        _auditContext.SetCause(AuditCause.DuplicateMerge);
 
         try
         {

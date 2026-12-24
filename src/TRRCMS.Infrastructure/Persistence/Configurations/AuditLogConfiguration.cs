@@ -15,8 +15,10 @@ public class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
 
         builder.HasKey(a => a.Id);
 
+        // Assigned by the database so that concurrent saves can never compete for a number.
         builder.Property(a => a.AuditLogNumber)
             .IsRequired()
+            .HasDefaultValueSql("nextval('audit_log_number_seq')")
             .HasComment("Sequential audit log entry number");
 
         // Unique index on AuditLogNumber for fast lookups

@@ -1,6 +1,8 @@
 ﻿using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using TRRCMS.Application.Audit.Dtos;
+using TRRCMS.Application.Audit.Queries.GetRecordHistory;
 using TRRCMS.Application.Common.Models;
 using TRRCMS.Application.PropertyUnits.Commands.CreatePropertyUnit;
 using TRRCMS.Application.PropertyUnits.Commands.DeletePropertyUnit;
@@ -667,5 +669,49 @@ public class PropertyUnitsController : ControllerBase
         var command = new DeletePropertyUnitCommand { PropertyUnitId = id };
         var result = await _mediator.Send(command);
         return Ok(result);
+    }
+
+    // ==================== HISTORY ====================
+
+    /// <summary>
+    /// Change history of a property unit: what changed, old and new values, when, and who did it
+    /// </summary>
+    /// <remarks>
+    /// Newest first. Available to anyone who can view the unit; users limited to their own surveys see the relations and documents of those surveys only.
+    /// A deleted property unit keeps its history.
+    /// </remarks>
+    /// <param name="id">Property unit GUID</param>
+    /// <param name="includeRelated">Also return changes of the documents and relations that belong to the property unit (default true)</param>
+    /// <param name="fromDate">Earliest change (UTC). Optional.</param>
+    /// <param name="toDate">Latest change (UTC). Optional.</param>
+    /// <param name="pageNumber">Page number, starting at 1</param>
+    /// <param name="pageSize">Entries per page (1–100, default 50)</param>
+    /// <param name="cancellationToken">Cancellation token</param>
+    [HttpGet("{id:guid}/history")]
+    [Authorize(Policy = "CanViewPropertyUnits")]
+    [ProducesResponseType(typeof(PagedResult<RecordHistoryEntryDto>), StatusCodes.Status200OK)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(StatusCodes.Status403Forbidden)]
+    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    public async Task<ActionResult<PagedResult<RecordHistoryEntryDto>>> GetHistory(
+        Guid id,
+        [FromQuery] bool includeRelated = true,
+        [FromQuery] DateTime? fromDate = null,
+        [FromQuery] DateTime? toDate = null,
+        [FromQuery] int pageNumber = 1,
+        [FromQuery] int pageSize = 50,
+        CancellationToken cancellationToken = default)
+    {
+        return Ok(await _mediator.Send(new GetRecordHistoryQuery
+        {
+            RecordType = AuditedRecordType.PropertyUnit,
+            RecordId = id,
+            IncludeRelated = includeRelated,
+            FromDate = fromDate,
+            ToDate = toDate,
+            PageNumber = pageNumber,
+            PageSize = pageSize
+        }, cancellationToken));
     }
 }

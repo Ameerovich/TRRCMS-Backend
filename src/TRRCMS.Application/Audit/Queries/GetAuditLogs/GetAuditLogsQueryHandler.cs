@@ -14,11 +14,14 @@ public class GetAuditLogsQueryHandler : IRequestHandler<GetAuditLogsQuery, Paged
 
     private readonly IAuditService _auditService;
     private readonly IMapper _mapper;
+    private readonly IAuditValueDisplayService _valueDisplay;
 
-    public GetAuditLogsQueryHandler(IAuditService auditService, IMapper mapper)
+    public GetAuditLogsQueryHandler(
+        IAuditService auditService, IMapper mapper, IAuditValueDisplayService valueDisplay)
     {
         _auditService = auditService;
         _mapper = mapper;
+        _valueDisplay = valueDisplay;
     }
 
     public async Task<PagedResult<AuditLogDetailDto>> Handle(GetAuditLogsQuery request, CancellationToken cancellationToken)
@@ -49,7 +52,8 @@ public class GetAuditLogsQueryHandler : IRequestHandler<GetAuditLogsQuery, Paged
 
         var dtos = _mapper.Map<List<AuditLogDetailDto>>(items);
         foreach (var dto in dtos)
-            dto.Changes = AuditChangeBuilder.Build(dto.OldValues, dto.NewValues, dto.ChangedFields);
+            dto.Changes = AuditChangeBuilder.Build(dto.OldValues, dto.NewValues);
+        await _valueDisplay.FillAsync(dtos.SelectMany(d => d.Changes.Select(c => (d.EntityType, c))), cancellationToken);
 
         // Bypass PaginatedList.Create here: it clamps to MaxPageSize=100, but the
         // audit feed has its own contract of up to 200 (kept consistent with the

@@ -1,9 +1,10 @@
 using Microsoft.EntityFrameworkCore;
-using System.Text.Json;
+using Microsoft.Extensions.Logging;
 using TRRCMS.Application.Audit.Dtos;
 using TRRCMS.Application.Common.Interfaces;
 using TRRCMS.Domain.Entities;
 using TRRCMS.Domain.Enums;
+using TRRCMS.Infrastructure.Auditing;
 using TRRCMS.Infrastructure.Persistence;
 
 namespace TRRCMS.Infrastructure.Services;
@@ -16,14 +17,19 @@ public class AuditService : IAuditService
 {
     private readonly ApplicationDbContext _context;
     private readonly ICurrentUserService _currentUserService;
-    private Guid? _correlationId;
+    private readonly AuditRequestContext _auditContext;
+    private readonly ILogger<AuditService> _logger;
 
     public AuditService(
         ApplicationDbContext context,
-        ICurrentUserService currentUserService)
+        ICurrentUserService currentUserService,
+        AuditRequestContext auditContext,
+        ILogger<AuditService> logger)
     {
         _context = context ?? throw new ArgumentNullException(nameof(context));
         _currentUserService = currentUserService ?? throw new ArgumentNullException(nameof(currentUserService));
+        _auditContext = auditContext ?? throw new ArgumentNullException(nameof(auditContext));
+        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
     }
 
     /// <inheritdoc/>
@@ -38,71 +44,33 @@ public class AuditService : IAuditService
         string? changedFields = null,
         CancellationToken cancellationToken = default)
     {
+        AuditLog? auditLog = null;
         try
         {
-            // Get current user information
-            var user = await _currentUserService.GetCurrentUserAsync(cancellationToken);
-            if (user == null)
+            // The change itself was already recorded when it was saved: describe that entry.
+            var captured = _auditContext.TakeCaptured(actionType, entityType, entityId);
+            if (captured is not null && _context.Entry(captured).State == EntityState.Unchanged)
             {
-                // If no authenticated user, log as system action
-                await LogSystemActionAsync(
-                    actionType,
-                    actionDescription,
-                    entityType,
-                    entityId,
-                    entityIdentifier,
-                    oldValues,
-                    newValues,
-                    changedFields,
-                    cancellationToken);
-                return;
+                auditLog = captured;
+                auditLog.Describe(actionType, actionDescription, entityIdentifier);
+                AuditSnapshotMerger.AddHandlerChanges(auditLog, oldValues, newValues);
+            }
+            else
+            {
+                auditLog = await CreateEntryAsync(
+                    actionType, actionDescription, entityType, entityId, entityIdentifier, "Success", cancellationToken);
+                auditLog.SetChanges(oldValues, newValues, changedFields);
+                _context.AuditLogs.Add(auditLog);
             }
 
-            // Generate audit log number (sequential)
-            var auditLogNumber = await GetNextAuditLogNumberAsync(cancellationToken);
-
-            // Create audit log entry
-            var auditLog = AuditLog.Create(
-                auditLogNumber: auditLogNumber,
-                actionType: actionType,
-                actionDescription: actionDescription,
-                userId: user.Id,
-                username: user.Username,
-                userRole: user.Role.ToString(),
-                userFullName: user.FullNameArabic ?? user.Username,
-                entityType: entityType,
-                entityId: entityId,
-                entityIdentifier: entityIdentifier,
-                oldValues: oldValues,
-                newValues: newValues,
-                changedFields: changedFields,
-                actionResult: "Success"
-            );
-
-            // Set request context
-            auditLog.SetRequestContext(
-                ipAddress: _currentUserService.IpAddress,
-                userAgent: null, // Could be extracted from HttpContext if needed
-                sourceApplication: _currentUserService.SourceApplication,
-                deviceId: null, // Could be extracted from JWT if needed
-                sessionId: null // Could be tracked if session management is added
-            );
-
-            // Set correlation ID if active
-            if (_correlationId.HasValue)
-            {
-                auditLog.SetCorrelation(_correlationId.Value);
-            }
-
-            // Save to database
-            _context.AuditLogs.Add(auditLog);
             await _context.SaveChangesAsync(cancellationToken);
         }
         catch (Exception ex)
         {
-            // Log the error but don't throw - audit logging should never break the main operation
-            Console.WriteLine($"[AUDIT ERROR] Failed to log action: {ex.Message}");
-            // In production, consider using ILogger instead of Console.WriteLine
+            // Audit logging must never break the main operation, but a lost entry must be visible.
+            _logger.LogError(ex, "Failed to write audit entry {ActionType} for {EntityType} {EntityId}",
+                actionType, entityType, entityId);
+            Forget(auditLog);
         }
     }
 
@@ -116,52 +84,60 @@ public class AuditService : IAuditService
         Guid? entityId = null,
         CancellationToken cancellationToken = default)
     {
+        AuditLog? auditLog = null;
         try
         {
-            var user = await _currentUserService.GetCurrentUserAsync(cancellationToken);
-            var auditLogNumber = await GetNextAuditLogNumberAsync(cancellationToken);
-
-            var auditLog = AuditLog.Create(
-                auditLogNumber: auditLogNumber,
-                actionType: actionType,
-                actionDescription: actionDescription,
-                userId: user?.Id ?? Guid.Empty,
-                username: user?.Username ?? "System",
-                userRole: user?.Role.ToString() ?? "System",
-                userFullName: user?.FullNameArabic ?? "System",
-                entityType: entityType,
-                entityId: entityId,
-                entityIdentifier: null,
-                oldValues: null,
-                newValues: null,
-                changedFields: null,
-                actionResult: "Failed"
-            );
-
+            auditLog = await CreateEntryAsync(
+                actionType, actionDescription, entityType, entityId, null, "Failed", cancellationToken);
             auditLog.RecordError(errorMessage, stackTrace);
-
-            auditLog.SetRequestContext(
-                ipAddress: _currentUserService.IpAddress,
-                userAgent: null,
-                sourceApplication: _currentUserService.SourceApplication,
-                deviceId: null,
-                sessionId: null
-            );
-
-            if (_correlationId.HasValue)
-            {
-                auditLog.SetCorrelation(_correlationId.Value);
-            }
 
             _context.AuditLogs.Add(auditLog);
             await _context.SaveChangesAsync(cancellationToken);
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"[AUDIT ERROR] Failed to log failed action: {ex.Message}");
+            _logger.LogError(ex, "Failed to write failed-action audit entry {ActionType} for {EntityType} {EntityId}",
+                actionType, entityType, entityId);
+            Forget(auditLog);
         }
     }
 
+    private async Task<AuditLog> CreateEntryAsync(
+        AuditActionType actionType,
+        string actionDescription,
+        string? entityType,
+        Guid? entityId,
+        string? entityIdentifier,
+        string actionResult,
+        CancellationToken cancellationToken)
+    {
+        var user = await _currentUserService.GetCurrentUserAsync(cancellationToken);
+
+        var auditLog = AuditLog.Create(
+            actionType: actionType,
+            actionDescription: actionDescription,
+            userId: user?.Id ?? Guid.Empty,
+            username: user?.Username ?? "System",
+            userRole: user?.Role.ToString() ?? "System",
+            userFullName: user is null ? "System" : user.FullNameArabic ?? user.Username,
+            entityType: entityType,
+            entityId: entityId,
+            entityIdentifier: entityIdentifier,
+            oldValues: null,
+            newValues: null,
+            changedFields: null,
+            actionResult: actionResult);
+
+        _auditContext.Stamp(auditLog);
+        return auditLog;
+    }
+
+    /// <summary>Stop tracking an entry that could not be saved, or every later save would retry it and fail.</summary>
+    private void Forget(AuditLog? auditLog)
+    {
+        if (auditLog is not null)
+            _context.Entry(auditLog).State = EntityState.Detached;
+    }
 
     /// <inheritdoc/>
     public async Task LogSecurityActionAsync(
@@ -375,102 +351,8 @@ public class AuditService : IAuditService
     }
 
     /// <inheritdoc/>
-    public void SetCorrelationId(Guid correlationId)
-    {
-        _correlationId = correlationId;
-    }
+    public void SetCorrelationId(Guid correlationId) => _auditContext.CorrelationId = correlationId;
 
     /// <inheritdoc/>
-    public void ClearCorrelationId()
-    {
-        _correlationId = null;
-    }
-
-    /// <summary>
-    /// Generate the next sequential audit log number.
-    ///
-    /// Primary path: <c>SELECT nextval('audit_log_number_seq')</c> — atomic, non-blocking,
-    /// race-free even under concurrent SaveChanges. The sequence is created at startup by
-    /// <c>WebApplicationExtensions.SeedDatabaseAsync</c> and aligned to the current MAX.
-    ///
-    /// Fallback path: if the sequence is missing (e.g. ran against a snapshot DB that
-    /// predates the startup seed), fall back to <c>MAX(AuditLogNumber)+1</c>. That fallback
-    /// has a known race window but lets the audit write proceed instead of bringing down
-    /// every request, which is preferable since the surrounding catch in
-    /// <see cref="LogActionAsync"/> already swallows audit errors anyway.
-    /// </summary>
-    private async Task<long> GetNextAuditLogNumberAsync(CancellationToken cancellationToken)
-    {
-        try
-        {
-            var connection = _context.Database.GetDbConnection();
-            if (connection.State != System.Data.ConnectionState.Open)
-                await connection.OpenAsync(cancellationToken);
-
-            await using var cmd = connection.CreateCommand();
-            cmd.CommandText = "SELECT nextval('audit_log_number_seq')";
-            var result = await cmd.ExecuteScalarAsync(cancellationToken);
-            if (result != null && result != DBNull.Value)
-                return Convert.ToInt64(result);
-        }
-        catch
-        {
-            // Sequence missing or transient DB issue — drop through to MAX+1 fallback.
-        }
-
-        var maxNumber = await _context.AuditLogs
-            .MaxAsync(a => (long?)a.AuditLogNumber, cancellationToken) ?? 0;
-
-        return maxNumber + 1;
-    }
-
-    /// <summary>
-    /// Log system action (when no user is authenticated)
-    /// </summary>
-    private async Task LogSystemActionAsync(
-        AuditActionType actionType,
-        string actionDescription,
-        string? entityType,
-        Guid? entityId,
-        string? entityIdentifier,
-        string? oldValues,
-        string? newValues,
-        string? changedFields,
-        CancellationToken cancellationToken)
-    {
-        var auditLogNumber = await GetNextAuditLogNumberAsync(cancellationToken);
-
-        var auditLog = AuditLog.Create(
-            auditLogNumber: auditLogNumber,
-            actionType: actionType,
-            actionDescription: actionDescription,
-            userId: Guid.Empty,
-            username: "System",
-            userRole: "System",
-            userFullName: "System",
-            entityType: entityType,
-            entityId: entityId,
-            entityIdentifier: entityIdentifier,
-            oldValues: oldValues,
-            newValues: newValues,
-            changedFields: changedFields,
-            actionResult: "Success"
-        );
-
-        auditLog.SetRequestContext(
-            ipAddress: "System",
-            userAgent: null,
-            sourceApplication: "System",
-            deviceId: null,
-            sessionId: null
-        );
-
-        if (_correlationId.HasValue)
-        {
-            auditLog.SetCorrelation(_correlationId.Value);
-        }
-
-        _context.AuditLogs.Add(auditLog);
-        await _context.SaveChangesAsync(cancellationToken);
-    }
+    public void ClearCorrelationId() => _auditContext.CorrelationId = Guid.NewGuid();
 }

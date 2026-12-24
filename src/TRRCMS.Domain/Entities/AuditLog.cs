@@ -10,7 +10,8 @@ namespace TRRCMS.Domain.Entities;
 public class AuditLog : BaseEntity
 {
     /// <summary>
-    /// Audit log entry number (sequential)
+    /// Audit log entry number (sequential). Assigned by the database
+    /// (sequence <c>audit_log_number_seq</c>) when the entry is inserted.
     /// </summary>
     public long AuditLogNumber { get; private set; }
 
@@ -166,10 +167,10 @@ public class AuditLog : BaseEntity
     }
 
     /// <summary>
-    /// Create new audit log entry
+    /// Create new audit log entry. Display texts are cut to their column length:
+    /// a long file name must never cost us the audit entry.
     /// </summary>
     public static AuditLog Create(
-        long auditLogNumber,
         AuditActionType actionType,
         string actionDescription,
         Guid userId,
@@ -186,21 +187,20 @@ public class AuditLog : BaseEntity
     {
         var auditLog = new AuditLog
         {
-            AuditLogNumber = auditLogNumber,
             Timestamp = DateTime.UtcNow,
             ActionType = actionType,
-            ActionDescription = actionDescription,
+            ActionDescription = Truncate(actionDescription, 1000)!,
             ActionResult = actionResult,
             UserId = userId,
-            Username = username,
-            UserRole = userRole,
-            UserFullName = userFullName,
+            Username = Truncate(username, 50)!,
+            UserRole = Truncate(userRole, 50)!,
+            UserFullName = Truncate(userFullName, 200)!,
             EntityType = entityType,
             EntityId = entityId,
-            EntityIdentifier = entityIdentifier,
+            EntityIdentifier = Truncate(entityIdentifier, 100),
             OldValues = oldValues,
             NewValues = newValues,
-            ChangedFields = changedFields,
+            ChangedFields = Truncate(changedFields, 1000),
             IsSecuritySensitive = IsSecuritySensitiveAction(actionType),
             RequiresLegalRetention = RequiresLegalRetentionCheck(actionType, entityType)
         };
@@ -214,6 +214,36 @@ public class AuditLog : BaseEntity
         return auditLog;
     }
     /// <summary>
+    /// Give an automatically captured entry the business meaning its command handler knows
+    /// (e.g. "Finalized", the reason for the change) without writing a second entry.
+    /// </summary>
+    public void Describe(
+        AuditActionType actionType,
+        string actionDescription,
+        string? entityIdentifier)
+    {
+        ActionType = actionType;
+        ActionDescription = Truncate(actionDescription, 1000)!;
+        if (!string.IsNullOrWhiteSpace(entityIdentifier))
+            EntityIdentifier = Truncate(entityIdentifier, 100);
+
+        IsSecuritySensitive = IsSecuritySensitiveAction(actionType);
+        RequiresLegalRetention = RequiresLegalRetentionCheck(actionType, EntityType);
+        if (RequiresLegalRetention)
+            RetentionEndDate ??= Timestamp.AddYears(10);
+    }
+
+    /// <summary>
+    /// Set the field-level before/after values of the change.
+    /// </summary>
+    public void SetChanges(string? oldValues, string? newValues, string? changedFields)
+    {
+        OldValues = oldValues;
+        NewValues = newValues;
+        ChangedFields = Truncate(changedFields, 1000);
+    }
+
+    /// <summary>
     /// Set request context information
     /// </summary>
     public void SetRequestContext(
@@ -223,11 +253,11 @@ public class AuditLog : BaseEntity
         string? deviceId,
         string? sessionId)
     {
-        IpAddress = ipAddress;
-        UserAgent = userAgent;
-        SourceApplication = sourceApplication;
-        DeviceId = deviceId;
-        SessionId = sessionId;
+        IpAddress = Truncate(ipAddress, 50);
+        UserAgent = Truncate(userAgent, 500);
+        SourceApplication = Truncate(sourceApplication, 50);
+        DeviceId = Truncate(deviceId, 100);
+        SessionId = Truncate(sessionId, 100);
     }
 
     /// <summary>
@@ -253,7 +283,7 @@ public class AuditLog : BaseEntity
     public void RecordError(string errorMessage, string? stackTrace = null)
     {
         ActionResult = "Failed";
-        ErrorMessage = errorMessage;
+        ErrorMessage = Truncate(errorMessage, 2000);
         StackTrace = stackTrace;
     }
 
@@ -311,4 +341,7 @@ public class AuditLog : BaseEntity
             _ => false
         };
     }
+
+    private static string? Truncate(string? value, int maxLength) =>
+        value is null || value.Length <= maxLength ? value : value[..maxLength];
 }
